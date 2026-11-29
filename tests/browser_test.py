@@ -480,7 +480,7 @@ async def main():
    if mode=='login':
     for old in list(ctx.pages):
      if old!=page and old.url.startswith('https://'):await old.close()
-   r=await page.evaluate('asyncasync(x)=>chrome.runtime.sendMessage({type:"START",...await(async()=>{const source=await(await import("./lib/sources.js")).readSource();return {vaultId:source.vaultId,sessionEpoch:source.sessionEpoch};})(),...await chrome.windows.getCurrent().then(w=>({windowId:w.id,incognito:w.incognito})),profileId:x.p.id,expected:{tenancy:x.p.tenancy,username:x.p.username,identityDomain:x.p.identityDomain},mode:x.mode})',{'p':p,'mode':mode});assert r.get('ok'),r
+   r=await page.evaluate('async(x)=>chrome.runtime.sendMessage({type:"START",...await(async()=>{const source=await(await import("./lib/sources.js")).readSource();return {vaultId:source.vaultId,sessionEpoch:source.sessionEpoch};})(),...await chrome.windows.getCurrent().then(w=>({windowId:w.id,incognito:w.incognito})),profileId:x.p.id,expected:{tenancy:x.p.tenancy,username:x.p.username,identityDomain:x.p.identityDomain},mode:x.mode})',{'p':p,'mode':mode});assert r.get('ok'),r
    if mode=='login':
     for _ in range(200):
      latest=await page.evaluate('(id)=>chrome.tabs.get(id).then(t=>({url:t.url,status:t.status}))',r['tabId'])

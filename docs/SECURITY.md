@@ -1,4 +1,4 @@
-# OCI Companion 2.0 security design
+# OCI Companion 2.x security design
 
 This document describes the shipped implementation, not an independent security certification.
 
@@ -102,3 +102,7 @@ physical device-lock behavior are separate verification boundaries.
 - [Chrome idle API](https://developer.chrome.com/docs/extensions/reference/api/idle)
 - [Shared DOM boundary](https://developer.chrome.com/docs/extensions/develop/concepts/content-scripts)
 - [Oracle bypass expiry/use controls](https://docs.oracle.com/en-us/iaas/Content/Identity/users/generate-bypass-codes-user-accounts.htm)
+
+## Appearance preferences in2.1
+
+Personal/team colors and optional local photo are separate, unencrypted UI preferences in chrome.storage.local.appearanceBySource. They remain visible while the credential vault is locked and are not part of team files or encrypted exports. Do not choose a sensitive photo if it must be protected by the vault password. JPG/PNG/WebP input (10MiB maximum,40million pixels) is decoded and rasterized locally to at most1600px/1MiB WebP, stripping original file paths and metadata. Remote URLs and SVG are not accepted; no host permissions, network access or cryptographic settings are changed.

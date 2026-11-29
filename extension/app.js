@@ -5,7 +5,7 @@ import {withVaultAccess,lockVaults} from './lib/vault-session.js';
 import {handleGet,handleSet,handleEntryGet} from './lib/db.js';
 import {requestFileAccess} from './lib/file-access.js';
 import {onboardingState,onboardingStep,finishOnboarding} from './lib/onboarding.js';
-import {normalizeAppearance,applyAppearance,ACCENT_PRESETS} from './lib/appearance.js';
+import {normalizeAppearance,applyAppearance,ACCENT_PRESETS,appearanceGet,appearancePatch,appearanceScope,prepareBackground} from './lib/appearance.js';
 import {icon} from './lib/icons.js';
 import {parseBulkColumns,appendBulkProfiles,columnRows} from './lib/bulk.js';
 const $=id=>document.getElementById(id);
@@ -13,7 +13,7 @@ for(const el of document.querySelectorAll('[data-icon]'))el.replaceChildren(icon
 let sourceSnapshot=null,editBase=null,deleteBase=null,pendingBase=null,draftHandle=null,savingAccount=false,storageApplying=false,sourceSwitching=false,loadVersion=0,sourceReading=0;
 let profiles=[],filtered=[],selectedId=null,sourceSettings,sourceLabel='',editing=null,pending=null,launching=false,job=null;
 let vaultBusy=false,vaultLocking=false,vaultPendingLocks=0,vaultGeneration=0,gateIdentity='',importText=null;
-let appearance=normalizeAppearance(),revealed=new Set(),toastTimer,messageTimer;
+let appearance=normalizeAppearance(),themeScope='local',themeRefreshId=0,backgroundGeneration=0,backgroundBusy=false,revealed=new Set(),toastTimer,messageTimer;
 let sourceError=null,accessEntry=null,accessBusy=false,automaticAccessTried=false,filePickerBlocked=false;
 const selected=()=>profiles.find(p=>p.id===selectedId);
 function toast(text){clearTimeout(toastTimer);$('toast').textContent=text;$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,2400);}
@@ -35,7 +35,7 @@ function scrubSensitive(){
 }
 function vaultControls(){for(const id of ['vault-password','vault-confirm','vault-unlock'])$(id).disabled=vaultBusy||vaultLocking||vaultPendingLocks>0;}
 function renderVaultGate(){
- vaultControls();const e=sourceError,show=isVaultGate(e);$('vault-form').hidden=!show;$('search').disabled=!!sourceError||!sourceSnapshot;
+ vaultControls();const e=sourceError,show=isVaultGate(e)&&!vaultLocking;$('vault-form').hidden=!show;$('search').disabled=!!sourceError||!sourceSnapshot;
  $('lock-vault').disabled=false;
  if(!show){gateIdentity='';return;}
  const id=JSON.stringify([sourceSettings?.mode,e.target,e.code,e.revision,e.connection]);
@@ -50,7 +50,7 @@ function renderVaultGate(){
 }
 async function lockNow(){
  if(vaultLocking)return;vaultLocking=true;const locking=lockVaults();scrubSensitive();sourceError={code:'VAULT_LOCKED'};render();
- try{await locking;await load();}finally{vaultLocking=false;vaultControls();focusAfterSourceChange();}
+ try{await locking;await load();}finally{vaultLocking=false;vaultControls();render();focusAfterSourceChange();}
 }
 $('lock-vault').onclick=guard(lockNow);$('settings-lock').onclick=guard(lockNow);
 $('vault-form').onsubmit=async e=>{
@@ -110,7 +110,7 @@ async function load({requestOnOpen=false}={}){
     }
    }
   }
-  if(version!==loadVersion)return;if(error?.code?.startsWith('VAULT_')&&(profiles.length||sourceSnapshot||document.querySelector('#edit-dialog[open],#bulk-dialog[open]')))scrubSensitive();sourceSettings=settings;sourceError=error||null;sourceSnapshot=source||null;profiles=source?.profiles||[];sourceLabel=source?.label||accessEntry?.handle?.name||(settings?.mode==='file'?'팀 파일 연결 필요':'개인 저장소');message(error?.code==='TEAM_PERMISSION'||isVaultGate(error)?'':error?.message||'',!!error);
+  if(version!==loadVersion)return;themeScope=appearanceScope(settings?.mode);const themeRead=++themeRefreshId,nextTheme=await appearanceGet(themeScope);if(version!==loadVersion)return;if(themeRead===themeRefreshId){appearance=nextTheme;syncAppearance();}if(error?.code?.startsWith('VAULT_')&&(profiles.length||sourceSnapshot||document.querySelector('#edit-dialog[open],#bulk-dialog[open]')))scrubSensitive();sourceSettings=settings;sourceError=error||null;sourceSnapshot=source||null;profiles=source?.profiles||[];sourceLabel=source?.label||accessEntry?.handle?.name||(settings?.mode==='file'?'팀 파일 연결 필요':'개인 저장소');message(error?.code==='TEAM_PERMISSION'||isVaultGate(error)?'':error?.message||'',!!error);
   $('source-label').textContent=settings?.mode==='file'?'팀 파일':'개인 저장소';$('source').title=sourceLabel+' · Alt+1 개인 · Alt+2 팀';
   $('add').disabled=!canRequestEdit();$('add').title=canRequestEdit()?'계정 추가 (Alt + N)':'팀 파일 접근을 허용해 주세요.';
   resetSecrets();render();await updateStatus();
@@ -233,11 +233,31 @@ $('delete-dialog').addEventListener('close',guard(async()=>{const base=deleteBas
 function setSettingsTab(name){for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-selected',String(b.dataset.tab===name));for(const s of document.querySelectorAll('[data-panel]'))s.hidden=s.dataset.panel!==name;settingsMessage('');}
 async function openSettings(tab='appearance'){if(sourceSwitching||vaultBusy)return;await syncStorage();$('import-target').value=sourceSettings.mode;$('export-target').value=sourceSettings.mode;setSettingsTab(tab);syncAppearance();$('security-target').textContent='현재: '+(sourceSettings.mode==='file'?'팀 금고':'개인 금고');$('settings-dialog').showModal();}
 $('settings').onclick=guard(()=>openSettings());$('source').onclick=guard(()=>openSettings('storage'));$('close-settings').onclick=()=>$('settings-dialog').close();for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>setSettingsTab(b.dataset.tab);
-$('settings-dialog').addEventListener('close',()=>{pending=null;pendingBase=null;draftHandle=null;importText=null;$('import-password').value='';$('vault-password-form').reset();$('allow-updates').checked=false;$('import-file').value='';$('import-confirm').disabled=true;$('import-recheck').disabled=true;$('import-preview').textContent='';$('export-ack').checked=false;$('export').disabled=true;});
-function syncAppearance(){applyAppearance(appearance);$('theme-mode').value=appearance.mode;$('theme-accent').value=appearance.accent;$('accent-value').textContent=appearance.accent.toUpperCase();for(const b of document.querySelectorAll('.swatch'))b.setAttribute('aria-pressed',String(b.dataset.color===appearance.accent));}
-async function saveAppearance(next){appearance=normalizeAppearance(next);syncAppearance();await chrome.storage.local.set({appearance});}
-for(const id of ['accent-presets','quick-presets'])for(const [i,color] of ACCENT_PRESETS.entries()){const b=document.createElement('button');b.type='button';b.className='swatch';b.dataset.color=color;b.style.setProperty('--swatch',color);b.setAttribute('aria-label',['퍼플','블루','민트','로즈','오렌지','그레이'][i]+' 테마색');b.onclick=guard(()=>saveAppearance({...appearance,accent:color}),id==='accent-presets');$(id).append(b);}
-$('theme-mode').onchange=guard(()=>saveAppearance({...appearance,mode:$('theme-mode').value}),true);$('theme-accent').oninput=guard(()=>saveAppearance({...appearance,accent:$('theme-accent').value}),true);matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>applyAppearance(appearance));
+$('settings-dialog').addEventListener('close',()=>{pending=null;pendingBase=null;draftHandle=null;importText=null;backgroundGeneration++;backgroundBusy=false;$('background-file').value='';$('background-error').textContent='';syncAppearance();$('import-password').value='';$('vault-password-form').reset();$('allow-updates').checked=false;$('import-file').value='';$('import-confirm').disabled=true;$('import-recheck').disabled=true;$('import-preview').textContent='';$('export-ack').checked=false;$('export').disabled=true;});
+function syncAppearance(){
+ applyAppearance(appearance);$('appearance-target').textContent=themeScope==='file'?'팀 파일 테마':'개인 저장소 테마';$('theme-mode').value=appearance.mode;$('theme-accent').value=appearance.accent;$('accent-value').textContent=appearance.accent.toUpperCase();
+ for(const b of document.querySelectorAll('.swatch'))b.setAttribute('aria-pressed',String(b.dataset.color===appearance.accent));
+ const photo=!!appearance.background;$('background-remove').disabled=!photo||backgroundBusy;$('background-pick').disabled=backgroundBusy;$('background-transparency').disabled=!photo||backgroundBusy;$('background-transparency').value=appearance.transparency;$('background-value').value=appearance.transparency+'%';$('background-preview').hidden=!photo;
+ if(photo)$('background-preview').style.backgroundImage='url('+JSON.stringify(appearance.background)+')';else $('background-preview').style.removeProperty('background-image');
+}
+async function saveAppearance(patch,scope=themeScope){
+ try{const saved=await appearancePatch(scope,patch);if(scope===themeScope){themeRefreshId++;appearance=saved;syncAppearance();}}
+ catch(e){appearance=await appearanceGet(themeScope);syncAppearance();throw new Error('화면 설정을 저장하지 못했습니다. 브라우저 저장 공간을 확인하고 다시 시도해 주세요.');}
+}
+for(const id of ['accent-presets','quick-presets'])for(const [i,color] of ACCENT_PRESETS.entries()){const b=document.createElement('button');b.type='button';b.className='swatch';b.dataset.color=color;b.style.setProperty('--swatch',color);b.setAttribute('aria-label',['퍼플','블루','민트','로즈','오렌지','그레이'][i]+' 테마색');b.onclick=guard(()=>saveAppearance({accent:color}),id==='accent-presets');$(id).append(b);}
+$('theme-mode').onchange=guard(()=>saveAppearance({mode:$('theme-mode').value}),true);$('theme-accent').oninput=guard(()=>saveAppearance({accent:$('theme-accent').value}),true);matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>applyAppearance(appearance));
+$('background-pick').onclick=()=>{if(!backgroundBusy)$('background-file').click();};
+$('background-file').onchange=async()=>{
+ const file=$('background-file').files[0];$('background-file').value='';if(!file||backgroundBusy)return;
+ const scope=themeScope,generation=++backgroundGeneration;backgroundBusy=true;$('background-error').textContent='';syncAppearance();
+ try{const background=await prepareBackground(file);if(generation!==backgroundGeneration)return;await saveAppearance({background},scope);}
+ catch(e){if(generation===backgroundGeneration)$('background-error').textContent=e.message;}
+ finally{if(generation===backgroundGeneration){backgroundBusy=false;syncAppearance();}}
+};
+$('background-remove').onclick=guard(async()=>{await saveAppearance({background:null});$('background-error').textContent='';},true);
+$('background-transparency').oninput=()=>{appearance={...appearance,transparency:Number($('background-transparency').value)};applyAppearance(appearance);$('background-value').value=appearance.transparency+'%';};
+$('background-transparency').onchange=guard(()=>saveAppearance({transparency:Number($('background-transparency').value)}),true);
+
 async function teamPicker(kind){
  try{
   const options={id:'oci-team',types:[{description:'OCI 팀 목록',accept:{'application/json':['.json']}}]};
@@ -333,9 +353,9 @@ $('setup-open-file').onclick=()=>setupAction(async()=>{
 });
 $('setup-access-settings').onclick=guard(()=>chrome.tabs.create({url:'chrome://flags/#file-system-access-api'}));
 $('setup-access-copy').onclick=guard(async()=>{await navigator.clipboard.writeText('brave://flags/#file-system-access-api');setupMessage('설정 주소를 복사했습니다. 주소창에 붙여 넣어 주세요.');});
-chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&changes.onboarding?.newValue?.complete)syncSetup();if(area==='local'&&changes.appearance){appearance=normalizeAppearance(changes.appearance.newValue);syncAppearance();}if(area==='local'&&['personalVault','profiles','settings','teamChangedAt'].some(k=>changes[k])&&!vaultBusy&&!sourceSwitching&&!document.querySelector('dialog[open]'))load();if(area==='session'&&changes.vaultLease&&!changes.vaultLease.newValue){vaultPendingLocks++;scrubSensitive();vaultControls();load().catch(()=>{}).finally(()=>{vaultPendingLocks--;vaultControls();focusAfterSourceChange();});}else if(area==='session'&&changes.vaultKeys&&!vaultBusy&&!document.querySelector('dialog[open]'))load();if(area==='session'&&Object.keys(changes).some(k=>k.startsWith('status:')))updateStatus();});
+chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&changes.onboarding?.newValue?.complete)syncSetup();if(area==='local'&&(changes.appearance||changes.appearanceBySource)){const scope=themeScope,read=++themeRefreshId;appearanceGet(scope).then(next=>{if(scope===themeScope&&read===themeRefreshId){appearance=next;syncAppearance();}}).catch(()=>{});}if(area==='local'&&['personalVault','profiles','settings','teamChangedAt'].some(k=>changes[k])&&!vaultBusy&&!sourceSwitching&&!document.querySelector('dialog[open]'))load();if(area==='session'&&changes.vaultLease&&!changes.vaultLease.newValue){vaultPendingLocks++;scrubSensitive();vaultControls();load().catch(()=>{}).finally(()=>{vaultPendingLocks--;vaultControls();focusAfterSourceChange();});}else if(area==='session'&&changes.vaultKeys&&!vaultBusy&&!document.querySelector('dialog[open]'))load();if(area==='session'&&Object.keys(changes).some(k=>k.startsWith('status:')))updateStatus();});
 setInterval(()=>{if(!document.hidden)updateStatus();},1500);
 function refreshTeam(){if(!document.hidden&&sourceSettings?.mode==='file'&&!vaultBusy&&!sourceReading&&!sourceSwitching&&!launching&&!document.querySelector('dialog[open]'))load();}
 window.addEventListener('focus',refreshTeam);document.addEventListener('visibilitychange',refreshTeam);setInterval(refreshTeam,5000);
 window.addEventListener('pagehide',scrubSensitive);
-appearance=normalizeAppearance((await chrome.storage.local.get('appearance')).appearance);syncAppearance();await load({requestOnOpen:true});focusAfterSourceChange();await syncSetup();
+await load({requestOnOpen:true});focusAfterSourceChange();await syncSetup();
