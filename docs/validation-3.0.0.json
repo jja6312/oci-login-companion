@@ -142,11 +142,12 @@
       "scope": "Disposable official Linux Brave, real local/session stores, file-input pipeline, Web Crypto/OPFS, real restart and synthetic raster image; no actual customer vault, OneDrive, native Windows or Android hardware"
     },
     "workspace": {
-      "count": 17,
+      "count": 18,
       "checks": [
         "v1 account vault upgrades to encrypted v2 folders and compact alias/tenancy rows",
         "search reveals only matching folders and clearing it restores earlier expansion",
         "basic domain dropdown/custom editing and profile move preserve existing opaque credentials/domain",
+        "native account drag onto a folder preserves credentials and domain through revision-checked encrypted save",
         "rectangular Excel paste validates and writes exact secrets, leading zeros and folder domain defaults",
         "Alt+3 opens an independent encrypted CLI file, folders and a three-step macro with Cloud Shell defaults",
         "CLI search updates the selected detail and required fields together",
@@ -192,7 +193,7 @@
       "scope": "Independent Python cryptography AESGCM and hashlib PBKDF2 versus shipped Web Crypto primitives; synthetic accounts only"
     }
   },
-  "linuxCheckTotal": 224,
+  "linuxCheckTotal": 225,
   "samePathProfileUpdate": {
     "installer_execution": "Actual Linux PowerShell7 transaction; Windows CMD boundary separately checked by Windows CI",
     "existing_encrypted_personal_and_team_bytes_preserved": true,
@@ -206,7 +207,7 @@
     "guide_native_clipboard_changed": false
   },
   "runtimeFiles": {
-    "app.js": "f4f75dbc1e6a26974cb317657947948a89557538eb3a87c12f745cadc5003e4f",
+    "app.js": "848d2283ab086a5fb1535c77708bca6f7bc6299aa88c2ad9803630542e17875f",
     "content.js": "0db45e66bd476a82aad5e58aae1acbe6e81879363ecb2d8c80583c53cac3042d",
     "engine.js": "84473a4341d04692d7352d6bbefa2f2191e8ae66d8cb0748b9764e9c9063d9b1",
     "fonts/IBMPlexSans-400.ttf": "6dbe082463cf749cfa057d45c3048c90f4df031496498e5b5bdfd0b6babb9d16",
@@ -228,7 +229,7 @@
     "lib/db.js": "cbe329f1bc9bd232bee4e2a43cc62f3f08f664f2499f8f2f5efe848a5cc2bd67",
     "lib/diagnostics.js": "ea0021b9c496e30fab584f611c5bfe667138b668a16ad2d168a314d8ddaa5559",
     "lib/file-access.js": "4679a983c48db2cb874c14bde1dbd6394d1e76ea9bdf874567b4e57b532d500a",
-    "lib/folder-ui.js": "4c2065a1e4bd71f8de959e820c0451a372438477f6aeb22f429d4eed4c4ea2d6",
+    "lib/folder-ui.js": "ba1a75cdf5a5dc88b2096619a40cd354d5abce946f7ebb2e4ec4d5ad3d8d29b7",
     "lib/folders.js": "1aec0a5a018f7bbd00ff1fc72e9f11090f32953f299302c4fe9d15d744dec206",
     "lib/grid.js": "b6ffaabcc58b9887c5f0257e3ca4e4161ccbf63ccd10c5e91eddba7466acf804",
     "lib/icons.js": "ac8597acd9ff6c4746c3a8cc4c25d5e16d29cad873fa9c721652b00be0389fb7",

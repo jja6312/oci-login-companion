@@ -98,4 +98,4 @@ python -m unittest discover -s tests -p test_visual_installer.py -q
 
 3.0의 금고 키 유효 시간은 각 암호 인증 시점부터 고정 14시간입니다. 활동으로 연장하지 않습니다. 일반 유휴 상태는 잠금 조건에서 제외하며, 브라우저가 보고하는 기기 잠금은 유지합니다. OCI 서버 세션의 만료 시간과는 별개입니다. CLI는 브라우저에서 실행되지 않습니다.
 
-3.0의 Linux 검증224개와 범위는 [검증 자료](docs/validation-3.0.0.json)에 기록했습니다. 실제 CMD 설치·업데이트는 해당 릴리스의 Windows CI 결과물·영수증으로 별도 검증합니다.
+3.0의 Linux 검증225개와 범위는 [검증 자료](docs/validation-3.0.0.json)에 기록했습니다. 실제 CMD 설치·업데이트는 해당 릴리스의 Windows CI 결과물·영수증으로 별도 검증합니다.
