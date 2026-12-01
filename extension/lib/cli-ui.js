@@ -20,7 +20,7 @@ export class CliWorkspace{
  }
  get(name){return this.host.querySelector('[data-cli="'+name+'"]');}
  async safe(fn){try{await fn();}catch(e){if(e.name!=='AbortError')this.notify(e.message,true);}}
- scrub(){this.generation++;this.query='';this.host.dispatchEvent(new CustomEvent('cliscrub'));this.inputs={};this.source=null;this.selectedId=null;this.get('list').replaceChildren();this.get('content').replaceChildren();this.get('filename').textContent='';for(const d of document.querySelectorAll('.cli-dialog,.folder-dialog')){d.close();d.remove();}}
+ scrub(){this.generation++;this.query='';this.host.dispatchEvent(new CustomEvent('cliscrub'));this.inputs={};this.source=null;this.selectedId=null;this.get('list').replaceChildren();this.get('content').replaceChildren();this.get('filename').textContent='';for(const d of document.querySelectorAll('.cli-dialog,.folder-dialog[data-source-target=cli]')){d.close();d.remove();}}
  async show(){this.active=true;await this.load();}
  hide(){this.active=false;this.scrub();}
  async refresh(){if(this.active&&!document.hidden&&!this.busy&&!this.reading&&!document.querySelector('dialog[open]'))await this.load();}

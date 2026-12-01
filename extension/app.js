@@ -7,13 +7,13 @@ import {MAX_VAULT_BYTES,inspectVaultText} from './lib/vault-crypto.js';
 import {withVaultAccess,lockVaults} from './lib/vault-session.js';
 import {handleGet,handleSet,handleEntryGet} from './lib/db.js';
 import {requestFileAccess} from './lib/file-access.js';
-import {onboardingState,onboardingStep,finishOnboarding} from './lib/onboarding.js';
+import {onboardingState,onboardingStep,finishOnboarding,finishCliOnboarding} from './lib/onboarding.js';
 import {normalizeAppearance,applyAppearance,ACCENT_PRESETS,appearanceGet,appearancePatch,appearanceScope,prepareBackground} from './lib/appearance.js';
 import {icon} from './lib/icons.js';
 import {parseBulkColumns,appendBulkProfiles,columnRows} from './lib/bulk.js';
 const $=id=>document.getElementById(id);
 for(const el of document.querySelectorAll('[data-icon]'))el.replaceChildren(icon(el.dataset.icon));
-let workspaceMode='accounts',pendingFolders=[],folderExpansion=new Map();
+let workspaceMode='accounts',workspaceTransition=0,workspaceSwitching=false,pendingFolders=[],folderExpansion=new Map();
 let sourceSnapshot=null,editBase=null,deleteBase=null,pendingBase=null,draftHandle=null,savingAccount=false,storageApplying=false,sourceSwitching=false,loadVersion=0,sourceReading=0;
 let profiles=[],filtered=[],selectedId=null,sourceSettings,sourceLabel='',editing=null,pending=null,launching=false,job=null;
 let vaultBusy=false,vaultLocking=false,vaultPendingLocks=0,vaultGeneration=0,gateIdentity='',importText=null;
@@ -29,14 +29,14 @@ function canEdit(){return !sourceSwitching&&!vaultBusy&&!sourceError&&!!sourceSn
 function canRequestEdit(){return !sourceSwitching&&!vaultBusy&&!sourceError&&(canEdit()||!!(sourceSnapshot&&sourceSettings?.mode==='file'));}
 const isVaultGate=e=>['VAULT_LOCKED','VAULT_CREATE','VAULT_MIGRATE','VAULT_UNLOCK'].includes(e?.code);
 function clearDetails(){for(const id of ['account-breadcrumb','delete-name','delete-scope','detail-title','detail-subtitle','username','password','bypassCode','detail-domain','detail-name','detail-source','job-status']){$(id).textContent='';$(id).removeAttribute('title');}}
-function scrubSensitive(){
+function scrubSensitive({accountOnly=false}={}){
  vaultGeneration++;loadVersion++;profiles=[];filtered=[];selectedId=null;sourceSnapshot=null;job=null;editing=null;editBase=null;deleteBase=null;pending=null;pendingBase=null;pendingFolders=[];bulkGrid?.clear();bulkDraft=null;bulkSource=null;importText=null;
- resetSecrets();clearDetails();$('accounts').replaceChildren();$('p-folder').replaceChildren();$('bulk-folder-options').replaceChildren();$('search').value='';$('more-menu').hidden=true;
+ resetSecrets();clearDetails();$('accounts').replaceChildren();$('p-folder').replaceChildren();$('bulk-folder-options').replaceChildren();if(!accountOnly)$('search').value='';$('more-menu').hidden=true;
  for(const id of ['account-form','bulk-form','vault-password-form'])$(id).reset();
  for(const id of ['vault-password','vault-confirm','import-password'])$(id).value='';$('bulk-rows').replaceChildren();$('import-preview').textContent='';$('import-file').value='';$('import-confirm').disabled=true;
- for(const id of ['edit-dialog','bulk-dialog','delete-dialog','settings-dialog']){const d=$(id);d.returnValue='';if(d.open)d.close();}
- for(const d of document.querySelectorAll('.folder-dialog')){d.close();d.remove();}
- $('detail-content').hidden=true;$('job').hidden=true;$('message').hidden=true;$('toast').hidden=true;
+ for(const id of ['edit-dialog','bulk-dialog','delete-dialog',...(!accountOnly||workspaceMode==='accounts'?['settings-dialog']:[])]){const d=$(id);d.returnValue='';if(d.open)d.close();}
+ for(const d of document.querySelectorAll('.folder-dialog')){if(!accountOnly||d.dataset.sourceTarget!=='cli'){d.close();d.remove();}}
+ $('detail-content').hidden=true;$('job').hidden=true;if(!accountOnly){$('message').hidden=true;$('toast').hidden=true;}
 }
 function vaultControls(){for(const id of ['vault-password','vault-confirm','vault-unlock'])$(id).disabled=vaultBusy||vaultLocking||vaultPendingLocks>0;}
 function renderVaultGate(){
@@ -96,6 +96,7 @@ async function ensureEditable(){
  return true;
 }
 async function load({requestOnOpen=false}={}){
+ if(workspaceMode!=='accounts')return;
  const version=++loadVersion;sourceReading++;
  try{
   let settings,source,error;
@@ -115,7 +116,7 @@ async function load({requestOnOpen=false}={}){
     }
    }
   }
-  if(version!==loadVersion)return;themeScope=appearanceScope(settings?.mode);const themeRead=++themeRefreshId,nextTheme=await appearanceGet(themeScope);if(version!==loadVersion)return;if(themeRead===themeRefreshId){appearance=nextTheme;syncAppearance();}if(error?.code?.startsWith('VAULT_')&&(profiles.length||sourceSnapshot||document.querySelector('#edit-dialog[open],#bulk-dialog[open]')))scrubSensitive();sourceSettings=settings;sourceError=error||null;sourceSnapshot=source||null;profiles=source?.profiles||[];sourceLabel=source?.label||accessEntry?.handle?.name||(settings?.mode==='file'?'팀 파일 연결 필요':'개인 저장소');message(error?.code==='TEAM_PERMISSION'||isVaultGate(error)?'':error?.message||'',!!error);
+  if(version!==loadVersion||workspaceMode!=='accounts')return;await useAppearance(appearanceScope(settings?.mode));if(version!==loadVersion||workspaceMode!=='accounts')return;if(error?.code?.startsWith('VAULT_')&&(profiles.length||sourceSnapshot||document.querySelector('#edit-dialog[open],#bulk-dialog[open]')))scrubSensitive();sourceSettings=settings;sourceError=error||null;sourceSnapshot=source||null;profiles=source?.profiles||[];sourceLabel=source?.label||accessEntry?.handle?.name||(settings?.mode==='file'?'팀 파일 연결 필요':'개인 저장소');message(error?.code==='TEAM_PERMISSION'||isVaultGate(error)?'':error?.message||'',!!error);
   $('source-label').textContent=settings?.mode==='file'?'팀 파일':'개인 저장소';$('source').title=sourceLabel+' · Alt+1 개인 · Alt+2 팀';
   $('add').disabled=workspaceMode==='cli'?false:!canRequestEdit();$('add').title=canRequestEdit()?'계정 추가 (Alt + N)':'팀 파일 접근을 허용해 주세요.';
   resetSecrets();render();await updateStatus();
@@ -152,7 +153,7 @@ function renderDetails(){
 }
 function renderJob(){const p=selected();const active=job?.profileId===p?.id?job:null;$('job').hidden=!active;$('job-status').textContent=active?.message||'';$('cancel').hidden=!active?.running;$('login').disabled=sourceSwitching||launching||!!active?.running;$('login-label').textContent=launching?'연결 중…':active?.running?'로그인 진행 중…':'로그인';}
 async function windowScope(){const w=await chrome.windows.getCurrent();return {windowId:w.id,incognito:w.incognito};}
-async function updateStatus(){try{const r=await chrome.runtime.sendMessage({type:'STATUS',...await windowScope()});job=r.items?.find(x=>x.profileId===selectedId)||null;renderJob();}catch{/* popup can close while the worker wakes */}}
+async function updateStatus(){if(workspaceMode!=='accounts')return;try{const r=await chrome.runtime.sendMessage({type:'STATUS',...await windowScope()});job=r.items?.find(x=>x.profileId===selectedId)||null;renderJob();}catch{/* popup can close while the worker wakes */}}
 async function launch(mode){
   if(launching||sourceSwitching)return;const p=selected();if(!p)return;if(job?.profileId===p.id&&job.running)return;
   launching=true;renderJob();
@@ -186,7 +187,7 @@ async function switchSource(mode){
  if(mode==='file'&&(!accessEntry?.handle||sourceSettings.fileKind==='native')){
   await openSettings('storage');document.querySelector('[name=mode][value=file]').checked=true;fileView();return;
  }
- sourceSwitching=true;renderJob();$('add').disabled=true;$('source').disabled=true;$('refresh').disabled=true;resetSecrets();
+ sourceSwitching=true;appearanceControls();renderJob();$('add').disabled=true;$('source').disabled=true;$('refresh').disabled=true;resetSecrets();
  try{
   // Invoke native consent within the original Alt+2 gesture. An existing grant
   // resolves without a prompt; the browser/user still controls new approval.
@@ -195,7 +196,7 @@ async function switchSource(mode){
   const settings=await settingsGet();
   await chrome.storage.local.set({settings:{...settings,mode}});
   selectedId=null;$('search').value='';await load();
- }finally{sourceSwitching=false;$('add').disabled=workspaceMode==='cli'?false:!canRequestEdit();$('source').disabled=false;$('refresh').disabled=false;render();focusAfterSourceChange();}
+ }finally{sourceSwitching=false;appearanceControls();$('add').disabled=workspaceMode==='cli'?false:!canRequestEdit();$('source').disabled=false;$('refresh').disabled=false;render();focusAfterSourceChange();}
 }
 document.addEventListener('keydown',e=>{
  if(e.isComposing||e.keyCode===229||document.querySelector('dialog[open]'))return;
@@ -245,16 +246,26 @@ window.addEventListener('pagehide',()=>{bulkDraft=null;bulkGrid.clear();});
 $('delete').onclick=guard(async()=>{const p=selected();if(!p||!await ensureEditable())return;deleteBase=await readSource();if(!deleteBase.writable)throw new Error('팀 파일 편집 권한을 확인해 주세요.');deleteBase={...deleteBase,deletingId:p.id};$('more-menu').hidden=true;$('delete-name').textContent=p.tenancy;$('delete-scope').textContent=deleteBase.target==='file'?'연결된 팀 파일에서 삭제합니다. 동기화 후 팀원에게도 반영됩니다.':'개인 저장소에서 이 계정을 삭제합니다.';$('delete-dialog').returnValue='';$('delete-dialog').showModal();});
 $('delete-dialog').addEventListener('close',guard(async()=>{const base=deleteBase;deleteBase=null;if($('delete-dialog').returnValue!=='delete'||!base)return;await writeList(base,base.profiles.filter(p=>p.id!==base.deletingId));await load();toast('계정을 삭제했습니다');}));
 function setSettingsTab(name){for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-selected',String(b.dataset.tab===name));for(const s of document.querySelectorAll('[data-panel]'))s.hidden=s.dataset.panel!==name;settingsMessage('');}
-async function openSettings(tab='appearance'){if(sourceSwitching||vaultBusy)return;await syncStorage();$('import-target').value=sourceSettings.mode;$('export-target').value=sourceSettings.mode;setSettingsTab(tab);syncAppearance();$('security-target').textContent='현재: '+(sourceSettings.mode==='file'?'팀 금고':'개인 금고');$('settings-dialog').showModal();}
+async function openSettings(tab='appearance'){
+ if(sourceSwitching||vaultBusy)return;const isCli=workspaceMode==='cli',transition=workspaceTransition;
+ for(const b of document.querySelectorAll('[data-tab]'))b.hidden=isCli?!['appearance','cli-file','cli-help'].includes(b.dataset.tab):['cli-file','cli-help'].includes(b.dataset.tab);
+ $('settings-title').textContent=isCli?'CLI 설정':'설정';
+ if(isCli){const entry=await handleEntryGet('cli');$('cli-settings-file').textContent=entry.handle?.name||'연결된 CLI 파일 없음';if(!['appearance','cli-file','cli-help'].includes(tab))tab='appearance';}
+ else{await syncStorage();$('import-target').value=sourceSettings.mode;$('export-target').value=sourceSettings.mode;$('security-target').textContent='현재: '+(sourceSettings.mode==='file'?'팀 금고':'개인 금고');}
+ if(transition!==workspaceTransition)return;setSettingsTab(tab);syncAppearance();$('settings-dialog').showModal();
+}
 $('settings').onclick=guard(()=>openSettings());$('source').onclick=guard(()=>openSettings('storage'));$('close-settings').onclick=()=>$('settings-dialog').close();for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>setSettingsTab(b.dataset.tab);
 $('settings-dialog').addEventListener('close',()=>{pending=null;pendingBase=null;draftHandle=null;importText=null;backgroundGeneration++;backgroundBusy=false;$('background-file').value='';$('background-error').textContent='';syncAppearance();$('import-password').value='';$('vault-password-form').reset();$('allow-updates').checked=false;$('import-file').value='';$('import-confirm').disabled=true;$('import-recheck').disabled=true;$('import-preview').textContent='';$('export-ack').checked=false;$('export').disabled=true;});
+function appearanceControls(){const busy=workspaceSwitching||sourceSwitching;$('settings').disabled=busy;$('accounts-tab').disabled=busy;$('cli-tab').disabled=busy;for(const b of document.querySelectorAll('.swatch'))b.disabled=busy;}
+async function useAppearance(scope){const read=++themeRefreshId;themeScope=appearanceScope(scope);const next=await appearanceGet(themeScope);if(read!==themeRefreshId||themeScope!==appearanceScope(scope))return;appearance=next;syncAppearance();}
 function syncAppearance(){
- applyAppearance(appearance);$('appearance-target').textContent=themeScope==='file'?'팀 파일 테마':'개인 저장소 테마';$('theme-mode').value=appearance.mode;$('theme-accent').value=appearance.accent;$('accent-value').textContent=appearance.accent.toUpperCase();
+ appearanceControls();applyAppearance(appearance);$('appearance-target').textContent=themeScope==='cli'?'CLI 테마':themeScope==='file'?'팀 파일 테마':'개인 저장소 테마';$('theme-context').textContent=themeScope==='cli'?'CLI 테마':themeScope==='file'?'팀 테마':'개인 테마';$('theme-mode').value=appearance.mode;$('theme-accent').value=appearance.accent;$('accent-value').textContent=appearance.accent.toUpperCase();
  for(const b of document.querySelectorAll('.swatch'))b.setAttribute('aria-pressed',String(b.dataset.color===appearance.accent));
  const photo=!!appearance.background;$('background-remove').disabled=!photo||backgroundBusy;$('background-pick').disabled=backgroundBusy;$('background-transparency').disabled=!photo||backgroundBusy;$('background-transparency').value=appearance.transparency;$('background-value').value=appearance.transparency+'%';$('background-preview').hidden=!photo;
  if(photo)$('background-preview').style.backgroundImage='url('+JSON.stringify(appearance.background)+')';else $('background-preview').style.removeProperty('background-image');
 }
 async function saveAppearance(patch,scope=themeScope){
+ if(workspaceSwitching||sourceSwitching)return;
  try{const saved=await appearancePatch(scope,patch);if(scope===themeScope){themeRefreshId++;appearance=saved;syncAppearance();}}
  catch(e){appearance=await appearanceGet(themeScope);syncAppearance();throw new Error('화면 설정을 저장하지 못했습니다. 브라우저 저장 공간을 확인하고 다시 시도해 주세요.');}
 }
@@ -333,13 +344,13 @@ $('template').onclick=()=>download('oci-accounts.example.json',configText([{id:'
 let setupBusy=false,setupVersion=0;
 function setupMessage(text=''){$('setup-error').textContent=text;}
 function setupView(step){
- $('setup-choose').hidden=step!=='choose';$('setup-file').hidden=step!=='file';$('setup-back').hidden=step!=='file';$('setup-title').textContent=step==='file'?'팀 파일 연결':'저장 위치 선택';
+ $('setup-choose').hidden=step!=='choose';$('setup-file').hidden=step!=='file';$('setup-back').hidden=step!=='file';$('setup-title').textContent=step==='file'?'팀 파일 연결':'시작할 작업 선택';
  const open=typeof window.showOpenFilePicker==='function',save=typeof window.showSaveFilePicker==='function';
  $('setup-open-file').disabled=!open||setupBusy;$('setup-new-file').disabled=!save||setupBusy;$('setup-file-help').hidden=open&&save&&!filePickerBlocked;
  if(!setupBusy)(step==='choose'?$('setup-local'):save?$('setup-new-file'):open?$('setup-open-file'):$('setup-back')).focus();
 }
 async function closeSetup(){
- if($('setup-dialog').open)$('setup-dialog').close();await load();focusAfterSourceChange();
+ if($('setup-dialog').open)$('setup-dialog').close();const ui=await chrome.storage.local.get('uiWorkspace');if(ui.uiWorkspace==='cli')await showWorkspace('cli');else{await load();focusAfterSourceChange();}
 }
 async function syncSetup(){
  const version=++setupVersion,s=await onboardingState();if(version!==setupVersion)return;if(s.complete){if($('setup-dialog').open&&!setupBusy)await closeSetup();return;}
@@ -352,6 +363,7 @@ async function setupAction(action){
  catch(e){if(e.name!=='AbortError')setupMessage(e.message||'파일을 연결하지 못했습니다. 다시 선택해 주세요.');}
  finally{setupBusy=false;for(const b of document.querySelectorAll('#setup-dialog button'))b.disabled=false;await syncSetup();}
 }
+$('setup-cli').onclick=()=>setupAction(async()=>{await finishCliOnboarding();await closeSetup();});
 $('setup-local').onclick=()=>setupAction(async()=>{await finishOnboarding('local');await closeSetup();});
 $('setup-team').onclick=guard(()=>setupStep('file'));
 $('setup-back').onclick=guard(()=>setupStep('choose'));
@@ -367,18 +379,33 @@ $('setup-open-file').onclick=()=>setupAction(async()=>{
 });
 $('setup-access-settings').onclick=guard(()=>chrome.tabs.create({url:'chrome://flags/#file-system-access-api'}));
 $('setup-access-copy').onclick=guard(async()=>{await navigator.clipboard.writeText('brave://flags/#file-system-access-api');setupMessage('설정 주소를 복사했습니다. 주소창에 붙여 넣어 주세요.');});
-chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&changes.onboarding?.newValue?.complete)syncSetup();if(area==='local'&&(changes.appearance||changes.appearanceBySource)){const scope=themeScope,read=++themeRefreshId;appearanceGet(scope).then(next=>{if(scope===themeScope&&read===themeRefreshId){appearance=next;syncAppearance();}}).catch(()=>{});}if(area==='local'&&['personalVault','profiles','settings','teamChangedAt'].some(k=>changes[k])&&!vaultBusy&&!sourceSwitching&&!document.querySelector('dialog[open]'))load();if(area==='session'&&((changes.vaultLease&&!changes.vaultLease.newValue)||(sourceSnapshot&&changes.vaultKeys&&!changes.vaultKeys.newValue?.[sourceSnapshot.vaultId]))){vaultPendingLocks++;scrubSensitive();vaultControls();load().catch(()=>{}).finally(()=>{vaultPendingLocks--;vaultControls();focusAfterSourceChange();});}else if(area==='session'&&changes.vaultKeys&&!vaultBusy&&!document.querySelector('dialog[open]'))load();if(area==='session'&&Object.keys(changes).some(k=>k.startsWith('status:')))updateStatus();});
+chrome.storage.onChanged.addListener((changes,area)=>{
+ if(area==='local'&&changes.onboarding?.newValue?.complete)syncSetup();
+ if(area==='local'&&(changes.appearance||changes.appearanceBySource)){const scope=themeScope,read=++themeRefreshId;appearanceGet(scope).then(next=>{if(scope===themeScope&&read===themeRefreshId){appearance=next;syncAppearance();}}).catch(()=>{});}
+ if(area==='local'&&workspaceMode==='accounts'&&['personalVault','profiles','settings','teamChangedAt'].some(k=>changes[k])&&!vaultBusy&&!sourceSwitching&&!document.querySelector('dialog[open]'))load();
+ const globalLock=area==='session'&&changes.vaultLease&&!changes.vaultLease.newValue,accountLock=area==='session'&&sourceSnapshot&&changes.vaultKeys&&!changes.vaultKeys.newValue?.[sourceSnapshot.vaultId];
+ if(globalLock||accountLock){vaultPendingLocks++;scrubSensitive({accountOnly:!globalLock});vaultControls();load().catch(()=>{}).finally(()=>{vaultPendingLocks--;vaultControls();focusAfterSourceChange();});}
+ else if(area==='session'&&workspaceMode==='accounts'&&changes.vaultKeys&&!vaultBusy&&!document.querySelector('dialog[open]'))load();
+ if(area==='session'&&Object.keys(changes).some(k=>k.startsWith('status:')))updateStatus();
+});
 setInterval(()=>{if(!document.hidden)updateStatus();},1500);
-function refreshTeam(){if(!document.hidden&&sourceSettings?.mode==='file'&&!vaultBusy&&!sourceReading&&!sourceSwitching&&!launching&&!document.querySelector('dialog[open]'))load();}
+function refreshTeam(){if(workspaceMode==='accounts'&&!document.hidden&&sourceSettings?.mode==='file'&&!vaultBusy&&!sourceReading&&!sourceSwitching&&!launching&&!document.querySelector('dialog[open]'))load();}
 window.addEventListener('focus',refreshTeam);document.addEventListener('visibilitychange',refreshTeam);setInterval(refreshTeam,5000);
 window.addEventListener('pagehide',scrubSensitive);
 $('cli-workspace').addEventListener('cliscrub',()=>{if(workspaceMode==='cli')$('search').value='';});
 const cli=new CliWorkspace($('cli-workspace'),{notify:(text,error)=>error?message(text,true):toast(text)});
 async function showWorkspace(mode){
  if(document.querySelector('dialog[open]')||vaultBusy||sourceSwitching)return;
- workspaceMode=mode;$('account-workspace').hidden=mode==='cli';$('cli-workspace').hidden=mode!=='cli';$('accounts-tab').setAttribute('aria-pressed',String(mode==='accounts'));$('cli-tab').setAttribute('aria-pressed',String(mode==='cli'));$('bulk-open').hidden=mode==='cli';$('cli-new-macro').hidden=mode!=='cli';$('search').value='';$('search').placeholder=mode==='cli'?'명령 · 매크로 검색…':'테넌시 · 고객사명 검색…';$('search').setAttribute('aria-label',mode==='cli'?'명령 또는 매크로 검색':'테넌시 또는 고객사명 검색');$('add').setAttribute('aria-label',mode==='cli'?'명령 추가':'계정 추가');
- if(mode==='cli'){await cli.show();$('search').disabled=false;$('add').disabled=false;$('add').title='명령 추가 (Alt+N)';if(!cli.source)$('cli-workspace').querySelector('input[type=password]')?.focus();else $('search').focus();}else{cli.hide();await load();focusAfterSourceChange();}
+ if(mode==='cli'&&workspaceMode==='cli'&&cli.active){$('search').focus({preventScroll:true});return;}
+ const transition=++workspaceTransition;workspaceSwitching=true;appearanceControls();loadVersion++;themeRefreshId++;workspaceMode=mode;document.documentElement.dataset.workspace=mode;
+ $('account-workspace').hidden=mode==='cli';$('cli-workspace').hidden=mode!=='cli';$('accounts-tab').setAttribute('aria-pressed',String(mode==='accounts'));$('cli-tab').setAttribute('aria-pressed',String(mode==='cli'));$('bulk-open').hidden=mode==='cli';$('cli-new-macro').hidden=mode!=='cli';$('search').value='';$('search').placeholder=mode==='cli'?'명령 · 매크로 검색…':'테넌시 · 고객사명 검색…';$('search').setAttribute('aria-label',mode==='cli'?'명령 또는 매크로 검색':'테넌시 또는 고객사명 검색');$('add').setAttribute('aria-label',mode==='cli'?'명령 추가':'계정 추가');
+ try{try{await chrome.storage.local.set({uiWorkspace:mode});}catch{if(transition===workspaceTransition)message('마지막 작업 화면을 저장하지 못했습니다. 현재 화면은 계속 사용할 수 있습니다.',true);}if(transition!==workspaceTransition)return;
+ if(mode==='cli'){await useAppearance('cli');if(transition!==workspaceTransition)return;await cli.show();if(transition!==workspaceTransition)return;$('search').disabled=false;$('add').disabled=false;$('add').title='명령 추가 (Alt+N)';if(!cli.source)$('cli-workspace').querySelector('input[type=password]')?.focus();else $('search').focus();}
+ else{cli.hide();await load();if(transition===workspaceTransition)focusAfterSourceChange();}
+ }catch(e){if(transition===workspaceTransition)message(e.message||'화면을 열지 못했습니다.',true);}
+ finally{if(transition===workspaceTransition){workspaceSwitching=false;appearanceControls();}}
 }
+$('cli-manage-file').onclick=()=>{$('settings-dialog').close();cli.fileDialog();};
 $('accounts-tab').onclick=()=>showWorkspace('accounts');$('cli-tab').onclick=()=>showWorkspace('cli');$('cli-new-macro').onclick=()=>cli.editMacro();
-document.addEventListener('keydown',e=>{if(e.isComposing||e.repeat||e.ctrlKey||e.metaKey||e.shiftKey||!e.altKey||document.querySelector('dialog[open]'))return;if(e.code==='Digit3'){e.preventDefault();showWorkspace('cli');}else if(workspaceMode==='cli'&&e.code==='KeyC'){e.preventDefault();cli.copy();}else if(workspaceMode==='cli'&&e.code==='KeyN'){e.preventDefault();cli.editCommand();}},true);
-await load({requestOnOpen:true});focusAfterSourceChange();await syncSetup();
+document.addEventListener('keydown',e=>{if(e.isComposing||e.repeat||e.ctrlKey||e.metaKey||e.shiftKey||!e.altKey)return;if(e.code==='Digit3'&&$('setup-dialog').open&&!setupBusy&&!$('setup-choose').hidden){e.preventDefault();$('setup-cli').click();return;}if(document.querySelector('dialog[open]'))return;if(e.code==='Digit3'){e.preventDefault();showWorkspace('cli');}else if(workspaceMode==='cli'&&e.code==='KeyC'){e.preventDefault();cli.copy();}else if(workspaceMode==='cli'&&e.code==='KeyN'){e.preventDefault();cli.editCommand();}},true);
+const startup=await chrome.storage.local.get('uiWorkspace');if(startup.uiWorkspace==='cli')await showWorkspace('cli');else{await load({requestOnOpen:true});focusAfterSourceChange();}await syncSetup();

@@ -35,7 +35,7 @@ async function descriptor(target,settings){
   return {target,kind:config.profiles.length?'legacy':'empty',config,revision:await textDigest(configText(config.profiles)),label:'개인 금고',writable:true};
  }
  if(!['file','cli'].includes(target))throw new Error('저장 방식을 다시 선택해 주세요.');
- const s=settings||await settingsGet();if(target==='file'&&s.fileKind==='native')throw new Error('팀 파일을 다시 선택해 주세요. 전체 경로 연결은 파일 선택으로 통합되었습니다.');
+ const s=target==='file'?(settings||await settingsGet()):null;if(target==='file'&&s.fileKind==='native')throw new Error('팀 파일을 다시 선택해 주세요. 전체 경로 연결은 파일 선택으로 통합되었습니다.');
  const entry=await handleEntryGet(target==='cli'?'cli':'team'),handle=entry.handle;if(!handle)throw new TeamFileError('TEAM_NOT_CONNECTED','팀 금고 파일을 선택해 주세요.');
  if(await handle.queryPermission({mode:'read'})!=='granted')throw permissionError(handle);
  const data=await fileData(handle),parsed=inspectVaultText(data.text);if(target==='cli'&&parsed.kind==='empty')parsed.config=defaultCatalog();if(parsed.kind==='legacy')assertKind(target,parsed.config);
@@ -44,7 +44,7 @@ async function descriptor(target,settings){
 }
 function sameRevision(a,b){if(a.target!==b.target||a.revision!==b.revision||(a.connection??null)!==(b.connection??null))throw changed();}
 async function sameConnection(base){
- const s=await settingsGet(),entry=await handleEntryGet(base.target==='cli'?'cli':'team');if((base.target==='file'&&s.fileKind==='native')||connection(base.target==='cli'?'cli:'+entry.key:entry.key)!==base.connection||!entry.handle||!await entry.handle.isSameEntry(base.handle))throw changed();
+ const s=base.target==='file'?await settingsGet():null,entry=await handleEntryGet(base.target==='cli'?'cli':'team');if((base.target==='file'&&s.fileKind==='native')||connection(base.target==='cli'?'cli:'+entry.key:entry.key)!==base.connection||!entry.handle||!await entry.handle.isSameEntry(base.handle))throw changed();
 }
 function assertKind(target,config){if((target==='cli')!==(config?.kind==='cli'))throw new Error(target==='cli'?'계정 금고입니다. CLI 전용 파일을 선택해 주세요.':'CLI 파일입니다. 계정 금고를 선택해 주세요.');}
 export async function readList(target,settings){

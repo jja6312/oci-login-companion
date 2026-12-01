@@ -20,3 +20,13 @@ test('only the connected team source uses the team appearance scope',()=>{
 });
 
 test('photo-backed light surfaces retain readable secondary text even over a black photo',()=>{const t=themeTokens({mode:'light',background:'data:image/webp;base64,AAAA'});assert(contrast(t.muted,'#e6e5e9')>=4.5);assert.equal(themeTokens({mode:'light'}).muted,'#706b7c');assert.equal(themeTokens({mode:'dark'}).muted,'#a3a0b4');});
+
+test('CLI appearance has its own mint default and never inherits personal/team or legacy photos',()=>{
+ const image='data:image/webp;base64,AAAA';const all=normalizeAppearanceStore({local:{accent:'#123456',background:image},file:{accent:'#abcdef'}},{mode:'light',background:image});
+ assert.equal(appearanceScope('cli'),'cli');assert.equal(all.cli.accent,'#62ceb0');assert.equal(all.cli.mode,'dark');assert.equal(all.cli.background,null);assert.equal(all.local.background,image);
+ all.cli.accent='#112233';assert.equal(all.local.accent,'#123456');assert.equal(all.file.accent,'#abcdef');
+});
+test('saved CLI brightness, background and transparency survive normalization without affecting the account sources',()=>{
+ const image='data:image/webp;base64,AAAA';const all=normalizeAppearanceStore({local:{accent:'#123456'},file:{accent:'#abcdef'},cli:{mode:'light',accent:'#ed87ae',background:image,transparency:23}});
+ assert.equal(all.cli.mode,'light');assert.equal(all.cli.background,image);assert.equal(all.cli.transparency,23);assert.equal(all.local.background,null);assert.equal(all.file.background,null);
+});

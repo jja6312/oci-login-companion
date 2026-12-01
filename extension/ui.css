@@ -50,3 +50,6 @@ dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);bo
 @media(max-width:520px){.options .cli-workspace{flex-direction:column}.options .cli-workspace .sidebar{max-height:210px;min-height:140px}.cli-input-row{flex-wrap:wrap}.cli-input-row>.cli-field{flex:1 1 90px}.cli-dialog{width:calc(100vw - 24px)}.cli-detail .detail-heading{gap:10px}}
 .cli-copy{position:sticky;bottom:0;z-index:2}.cli-run-form{padding-bottom:8px}.popup .grid-scroll{max-height:220px}.popup #bulk-review .bulk-table-wrap{max-height:95px}.popup #bulk-review>.muted{display:none}.popup .bulk-intro{margin-bottom:9px}.popup .bulk-tools{margin:8px 0}.popup #bulk-review{margin-top:8px}.popup #bulk-summary{margin-bottom:5px}
 .cli-context{font-size:11px;color:var(--accent-ink);margin:-5px 0 16px;overflow-wrap:anywhere}
+/* CLI photos keep a clear reading surface for labels and execution context. */
+:root[data-wallpaper=true] .cli-detail>[data-cli=content]{background:var(--panel);padding:16px;border-radius:12px}
+:root[data-wallpaper=true] .cli-detail .detail-heading{background:transparent;padding:0}

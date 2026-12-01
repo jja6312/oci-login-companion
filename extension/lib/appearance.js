@@ -6,10 +6,11 @@ function background(value){
  const data=value.slice(prefix[0].length);if(!data.length||data.length%4||! /^[A-Za-z0-9+/]+={0,2}$/.test(data))return null;
  const bytes=data.length/4*3-(data.endsWith('==')?2:data.endsWith('=')?1:0);return bytes<=MAX_BACKGROUND_BYTES?value:null;
 }
-export const appearanceScope=value=>value==='file'?'file':'local';
+export const DEFAULT_CLI_APPEARANCE=Object.freeze({...DEFAULT_APPEARANCE,accent:'#62ceb0'});
+export const appearanceScope=value=>value==='cli'?'cli':value==='file'?'file':'local';
 export const ACCENT_PRESETS=['#a477ff','#65a8ff','#62ceb0','#ed87ae','#eda86c','#b5becf'];
 export function normalizeAppearance(raw){return {mode:['dark','light','system'].includes(raw?.mode)?raw.mode:'dark',accent:/^#[a-f\d]{6}$/i.test(raw?.accent||'')?raw.accent.toLowerCase():DEFAULT_APPEARANCE.accent,background:background(raw?.background),transparency:Number.isFinite(raw?.transparency)?Math.min(100,Math.max(0,Math.round(raw.transparency))):75};}
-export function normalizeAppearanceStore(raw,legacy){return Object.fromEntries(['local','file'].map(k=>[k,normalizeAppearance(raw?.[k]??legacy)]));}
+export function normalizeAppearanceStore(raw,legacy){return {...Object.fromEntries(['local','file'].map(k=>[k,normalizeAppearance(raw?.[k]??legacy)])),cli:normalizeAppearance(raw?.cli??DEFAULT_CLI_APPEARANCE)};}
 export async function appearanceGet(scope){const s=await chrome.storage.local.get(['appearanceBySource','appearance']);return normalizeAppearanceStore(s.appearanceBySource,s.appearance)[appearanceScope(scope)];}
 export async function appearancePatch(scope,patch){return navigator.locks.request('oci-companion-appearance-write',async()=>{
  const s=await chrome.storage.local.get(['appearanceBySource','appearance']),all=normalizeAppearanceStore(s.appearanceBySource,s.appearance),key=appearanceScope(scope);

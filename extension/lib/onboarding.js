@@ -3,12 +3,13 @@ import {validateTeamFile} from './sources.js';
 const lock='oci-companion-onboarding';
 const completed=()=>({complete:true,version:1});
 async function state(){
- const saved=await chrome.storage.local.get(['onboarding','settings','profiles']);
- if(saved.onboarding?.complete)return {complete:true};
- if(!saved.onboarding&&(['local','file'].includes(saved.settings?.mode)||(Array.isArray(saved.profiles)&&saved.profiles.length))){
+ const {onboarding}=await chrome.storage.local.get('onboarding');
+ if(onboarding?.complete)return {complete:true};
+ const saved=await chrome.storage.local.get(['settings','profiles']);
+ if(!onboarding&&(['local','file'].includes(saved.settings?.mode)||(Array.isArray(saved.profiles)&&saved.profiles.length))){
   await chrome.storage.local.set({onboarding:completed()});return {complete:true};
  }
- return {complete:false,step:saved.onboarding?.step==='file'?'file':'choose'};
+ return {complete:false,step:onboarding?.step==='file'?'file':'choose'};
 }
 export function onboardingState(){return navigator.locks.request(lock,state);}
 export function onboardingStep(step){return navigator.locks.request(lock,async()=>{
@@ -27,4 +28,9 @@ export function finishOnboarding(mode,handle){return navigator.locks.request(loc
   catch(e){await handleSet(old.handle);throw e;}
  }else await chrome.storage.local.set({settings:{mode:'local',fileKind:'picker'},onboarding:completed()});
  return true;
+});}
+
+export function finishCliOnboarding(){return navigator.locks.request(lock,async()=>{
+ const current=await state();if(current.complete)return false;
+ await chrome.storage.local.set({onboarding:completed(),uiWorkspace:'cli'});return true;
 });}

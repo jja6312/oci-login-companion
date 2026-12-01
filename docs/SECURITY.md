@@ -118,6 +118,17 @@ not claimed safe/read-only. Macro references compare revision plus normalized co
 prevent accidental stale references, not malicious authorized file authors. Clipboard history and
 terminal execution are outside the vault; no password/Bypass/master-key bindings are provided.
 
+## CLI workspace and appearance isolation (3.0.1)
+
+CLI appearance uses an independent `appearanceBySource.cli` record and starts with a mint
+accent, rather than inheriting personal/team or legacy backgrounds. Color, brightness, photo
+and transparency are browser-local UI preferences outside encrypted files. `uiWorkspace`
+remembers the last account/CLI view without account names or runtime input. CLI settings expose
+only appearance, its file manager and CLI help. First-run CLI does not create/select an account
+vault. CLI source reads/writes do not consult account settings; background account refreshes
+are skipped while CLI is active. Account-only key expiry scrubs only account drafts/dialogs;
+manual/global lock, browser restart and device-lock policy still apply to every vault.
+
 ## Evidence and sources
 
 Web Crypto vectors and negative tests include independently generated Python cryptography
