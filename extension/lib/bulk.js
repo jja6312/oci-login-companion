@@ -1,4 +1,4 @@
-import {MAX_BYTES,MAX_PROFILES,normalizeConfig,normalizeProfile} from './model.js';
+import {MAX_BYTES,MAX_PROFILES,normalizeConfig,normalizeProfile,normalizeProfiles} from './model.js';
 const labels={tenancy:'테넌시',username:'아이디',password:'비밀번호',bypassCode:'Bypass Code',name:'고객사명',identityDomain:'Identity Domain'};
 const required=['tenancy','username','password','bypassCode'];
 export function columnRows(text,label){
@@ -28,8 +28,8 @@ export function parseBulkColumns(raw,makeId=()=>crypto.randomUUID()){
 }
 const key=p=>JSON.stringify([p.tenancy.toLowerCase(),p.identityDomain,p.username]);
 export function appendBulkProfiles(existing,incoming){
-  const before=normalizeConfig({schemaVersion:1,profiles:existing}).profiles;
-  const added=normalizeConfig({schemaVersion:1,profiles:incoming}).profiles;
+  const before=normalizeProfiles(existing);
+  const added=normalizeProfiles(incoming);
   if(!added.length)throw new Error('등록할 계정이 없습니다.');
   const seen=new Set(before.map(key));
   for(const [i,p] of added.entries()){
@@ -37,5 +37,5 @@ export function appendBulkProfiles(existing,incoming){
     if(seen.has(k))throw new Error(`${i+1}행: 같은 테넌시·아이디·도메인의 계정이 이미 있거나 붙여넣은 목록에서 중복됩니다.`);
     seen.add(k);
   }
-  return normalizeConfig({schemaVersion:1,profiles:[...before,...added]}).profiles;
+  return normalizeProfiles([...before,...added]);
 }

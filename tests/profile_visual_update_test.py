@@ -20,14 +20,14 @@ async def main():
     report={}
     with tempfile.TemporaryDirectory(prefix='oci-profile-check-') as temporary:
         base=Path(temporary);local=base/'local';target=local/'Cloudragon/OCICompanion';ext=target/'extension'
-        data=(ROOT/'tests/fixtures/visual-v2.0.0-r19-payload.zip').read_bytes()
-        with zipfile.ZipFile(ROOT/'tests/fixtures/visual-v2.0.0-r19-payload.zip') as z:
+        data=(ROOT/'tests/fixtures/visual-v2.1.1-r21-payload.zip').read_bytes()
+        with zipfile.ZipFile(ROOT/'tests/fixtures/visual-v2.1.1-r21-payload.zip') as z:
             baseline=json.loads(z.read('payload/baseline.json'))
             for name in z.namelist():
                 if name.startswith('payload/extension/'):
                     file=target/name[8:];file.parent.mkdir(parents=True,exist_ok=True);file.write_bytes(z.read(name))
         (target/'.oci-companion-setup.json').write_text(json.dumps({'payloadSha256':hashlib.sha256(data).hexdigest()}))
-        (target/'.oci-companion-update.json').write_text(json.dumps({'version':'2.0.0','payloadSha256':hashlib.sha256(data).hexdigest()}))
+        (target/'.oci-companion-update.json').write_text(json.dumps({'version':'2.1.1','payloadSha256':hashlib.sha256(data).hexdigest()}))
         fixture={'profiles':[{'id':'demo-profile','tenancy':'example-tenant','name':'데모 계정','username':'demo@example.invalid','password':'synthetic-value','bypassCode':'000123'}],
                  'appearance':{'mode':'light','accent':'#176b61'},'settings':{'mode':'file','fileKind':'picker','nativePath':'','teamWritable':False}}
         async with async_playwright() as p:
@@ -44,13 +44,13 @@ async def main():
             team_bytes=await page.evaluate("async()=>await(await(await(await import('./lib/db.js')).handleGet()).getFile()).text()")
             await context.close()
             env={**os.environ,'CLOUDRAGON_SETUP_LOCAL_DATA':str(local),'CLOUDRAGON_SETUP_NO_LAUNCH':'1','CLOUDRAGON_SETUP_NO_PAUSE':'1'}
-            cmd=ROOT/'dist/windows-visual-r21/Install.cmd'
+            cmd=ROOT/'dist/windows-visual-r22/Install.cmd'
             if os.name=='nt':
                 command='"'+str(Path(os.environ['WINDIR'])/'System32/cmd.exe')+'" /d /s /c ""'+str(cmd)+'""'
                 result=subprocess.run(command,env=env,capture_output=True,timeout=60)
                 report['installer_execution']='Actual Windows CMD/PowerShell'
             else:
-                payload=ROOT/'dist/windows-visual-r21/_support/payload.zip'
+                payload=ROOT/'dist/windows-visual-r22/_support/payload.zip'
                 code='. '+q(ROOT/'windows/setup-visual/Update.Core.ps1')+';. '+q(ROOT/'windows/setup-visual/Install.Core.ps1')+';Install-OrUpdateOciCompanion -Payload ([IO.File]::ReadAllBytes('+q(payload)+')) -ExpectedHash '+q(hashlib.sha256(payload.read_bytes()).hexdigest())+' -LocalData '+q(local)+' -NoLaunch|Out-Null'
                 result=subprocess.run([PS,'-NoLogo','-NoProfile','-NonInteractive','-Command',code],env=env,capture_output=True,timeout=60)
                 report['installer_execution']='Actual Linux PowerShell7 transaction; Windows CMD boundary separately checked by Windows CI'
@@ -80,7 +80,7 @@ async def main():
             report['same_extension_id']=True;report['accounts_theme_source_and_opfs_handle_preserved']=True
             browser=await p.chromium.launch(**browser_options(),args=(['--no-sandbox'] if os.name!='nt' else []));context=await browser.new_context(viewport={'width':1180,'height':900})
             await context.add_init_script("Object.defineProperty(navigator,'clipboard',{value:{writeText:async(t)=>{window.copiedText=t}}});")
-            page=await context.new_page();await page.goto((ROOT/'dist/windows-visual-r21/_support/Guide-Preview.html').as_uri())
+            page=await context.new_page();await page.goto((ROOT/'dist/windows-visual-r22/_support/Guide-Preview.html').as_uri())
             await expect(page.locator('h1')).to_have_text('빨간 박스를 따라 설정하세요.')
             await page.locator('#copy-path').click();assert await page.evaluate('window.copiedText')==r'%LOCALAPPDATA%\Cloudragon\OCICompanion\extension'
             await page.locator('[data-scheme=brave]').click();await page.locator('#copy-manager').click();assert await page.evaluate('window.copiedText')=='brave://extensions'
@@ -96,7 +96,7 @@ async def main():
             report['guide_copy_handlers_new_update_modes_and_three_viewports']=True
             report['guide_native_clipboard_changed']=False
             await browser.close()
-    out=ROOT/'work/v2.1.1/profile-update-proof.json';out.parent.mkdir(parents=True,exist_ok=True);out.write_text(json.dumps(report,indent=2)+'\n')
+    out=ROOT/'work/v3.0.0/profile-update-proof.json';out.parent.mkdir(parents=True,exist_ok=True);out.write_text(json.dumps(report,indent=2)+'\n')
     print(json.dumps(report))
 
 

@@ -5,7 +5,7 @@ import asyncio,base64,hashlib,json,os,pathlib,shutil,tempfile
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from playwright.async_api import async_playwright,expect
 from fixture_vault import seed_personal,PASSWORD
-R=pathlib.Path(__file__).resolve().parents[1];W=R/'work/v2.0.0/external';B='/home/codex/workspaces/oci-login-companion/work/v1.3.1/brave/brave';TEAM_PW='external team fixture passphrase';checks=[]
+R=pathlib.Path(__file__).resolve().parents[1];W=R/'work'/os.environ.get('OCI_TEST_RELEASE','v2.0.0/external');B='/home/codex/workspaces/oci-login-companion/work/v1.3.1/brave/brave';TEAM_PW='external team fixture passphrase';checks=[]
 P={'id':'external-fixture','tenancy':'external-team','name':'가상 외부파일','identityDomain':'Default','username':'external@example.invalid','password':'synthetic-original-secret','bypassCode':'000123','identityOrigins':[],'selectors':{}}
 def ok(s):checks.append(s);print('PASS',s,flush=True)
 def update_file(file,password):

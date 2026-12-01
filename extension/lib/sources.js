@@ -1,4 +1,6 @@
 import {DEFAULT_SETTINGS,normalizeConfig} from './model.js';
+import {normalizeCatalog,defaultCatalog} from './cli-model.js';
+import {normalizeVaultPayload} from './vault-payload.js';
 import {handleEntryGet} from './db.js';
 import {TeamFileError,permissionError} from './file-access.js';
 import {VaultError,MAX_VAULT_BYTES,normalizeEnvelope,inspectVaultText,envelopeText,createVault,unlockVault,decryptVault,sealVault} from './vault-crypto.js';
@@ -32,18 +34,19 @@ async function descriptor(target,settings){
   const config=normalizeConfig({schemaVersion:1,profiles:saved.profiles||[]});
   return {target,kind:config.profiles.length?'legacy':'empty',config,revision:await textDigest(configText(config.profiles)),label:'개인 금고',writable:true};
  }
- if(target!=='file')throw new Error('저장 방식을 다시 선택해 주세요.');
- const s=settings||await settingsGet();if(s.fileKind==='native')throw new Error('팀 파일을 다시 선택해 주세요. 전체 경로 연결은 파일 선택으로 통합되었습니다.');
- const entry=await handleEntryGet(),handle=entry.handle;if(!handle)throw new TeamFileError('TEAM_NOT_CONNECTED','팀 금고 파일을 선택해 주세요.');
+ if(!['file','cli'].includes(target))throw new Error('저장 방식을 다시 선택해 주세요.');
+ const s=settings||await settingsGet();if(target==='file'&&s.fileKind==='native')throw new Error('팀 파일을 다시 선택해 주세요. 전체 경로 연결은 파일 선택으로 통합되었습니다.');
+ const entry=await handleEntryGet(target==='cli'?'cli':'team'),handle=entry.handle;if(!handle)throw new TeamFileError('TEAM_NOT_CONNECTED','팀 금고 파일을 선택해 주세요.');
  if(await handle.queryPermission({mode:'read'})!=='granted')throw permissionError(handle);
- const data=await fileData(handle),parsed=inspectVaultText(data.text);
- if(parsed.kind!=='encrypted'&&(await chrome.storage.local.get('encryptedTeamBindings')).encryptedTeamBindings?.[connection(entry.key)])throw new VaultError('VAULT_DOWNGRADE','암호화된 팀 금고가 평문이나 빈 파일로 바뀌었습니다. 파일 변경 내역을 확인해 주세요.');
- return {target,...parsed,label:data.label,revision:data.revision,connection:connection(entry.key),handle,writable:await handle.queryPermission({mode:'readwrite'})==='granted'};
+ const data=await fileData(handle),parsed=inspectVaultText(data.text);if(target==='cli'&&parsed.kind==='empty')parsed.config=defaultCatalog();if(parsed.kind==='legacy')assertKind(target,parsed.config);
+ if(parsed.kind!=='encrypted'&&(await chrome.storage.local.get('encryptedTeamBindings')).encryptedTeamBindings?.[connection(target==='cli'?'cli:'+entry.key:entry.key)])throw new VaultError('VAULT_DOWNGRADE','암호화된 팀 금고가 평문이나 빈 파일로 바뀌었습니다. 파일 변경 내역을 확인해 주세요.');
+ return {target,...parsed,label:data.label,revision:data.revision,connection:connection(target==='cli'?'cli:'+entry.key:entry.key),handle,writable:await handle.queryPermission({mode:'readwrite'})==='granted'};
 }
 function sameRevision(a,b){if(a.target!==b.target||a.revision!==b.revision||(a.connection??null)!==(b.connection??null))throw changed();}
 async function sameConnection(base){
- const s=await settingsGet(),entry=await handleEntryGet();if(s.fileKind==='native'||connection(entry.key)!==base.connection||!entry.handle||!await entry.handle.isSameEntry(base.handle))throw changed();
+ const s=await settingsGet(),entry=await handleEntryGet(base.target==='cli'?'cli':'team');if((base.target==='file'&&s.fileKind==='native')||connection(base.target==='cli'?'cli:'+entry.key:entry.key)!==base.connection||!entry.handle||!await entry.handle.isSameEntry(base.handle))throw changed();
 }
+function assertKind(target,config){if((target==='cli')!==(config?.kind==='cli'))throw new Error(target==='cli'?'계정 금고입니다. CLI 전용 파일을 선택해 주세요.':'CLI 파일입니다. 계정 금고를 선택해 주세요.');}
 export async function readList(target,settings){
  if(target==='file'){
   const legacy=(await chrome.storage.local.get('profiles')).profiles;
@@ -52,8 +55,8 @@ export async function readList(target,settings){
  const d=await descriptor(target,settings);if(d.kind!=='encrypted')throw gate(d);
  const session=await vaultSession(d.envelope.id);if(!session)throw gate(d);
  let config;try{config=await decryptVault(d.envelope,session.key);}catch(e){await lockVaults();throw gate(d);}
- await withVaultAccess(d.envelope.id,session.epoch);
- return {...d,profiles:config.profiles,vaultId:d.envelope.id,sessionEpoch:session.epoch,readAt:Date.now()};
+ assertKind(target,config);await withVaultAccess(d.envelope.id,session.epoch);
+ return {...d,config,folders:config.folders||[],profiles:config.profiles||[],vaultId:d.envelope.id,sessionEpoch:session.epoch,readAt:Date.now()};
 }
 export async function readSource(){const s=await settingsGet();return readList(s.mode,s);}
 async function cleanupLegacy(envelope,key){
@@ -67,7 +70,7 @@ async function cleanupLegacy(envelope,key){
  }
 }
 async function pinTeam(base){
- if(base.target!=='file')return;
+ if(!['file','cli'].includes(base.target))return;
  const pins=(await chrome.storage.local.get('encryptedTeamBindings')).encryptedTeamBindings||{};
  await chrome.storage.local.set({encryptedTeamBindings:{...pins,[base.connection]:true}});
 }
@@ -89,11 +92,12 @@ async function commitEnvelope(base,envelope,key){
  if(saved.kind!=='encrypted'||JSON.stringify(saved.envelope)!==JSON.stringify(envelope))throw changed();
  await decryptVault(saved.envelope,key);
  if(base.target==='local'&&base.kind!=='encrypted')await cleanupLegacy(saved.envelope,key);
- if(base.target==='file'){await pinTeam(saved);await chrome.storage.local.set({teamChangedAt:Date.now()});}
+ if(base.target!=='local'){await pinTeam(saved);await chrome.storage.local.set({[base.target==='cli'?'cliChangedAt':'teamChangedAt']:Date.now()});}
  return saved;
 }
-export async function writeList(base,profiles){
- const config=normalizeConfig({schemaVersion:1,profiles});
+export async function writeList(base,profiles){return writeConfig(base,{schemaVersion:2,folders:base.folders||[],profiles});}
+export async function writeConfig(base,raw){
+ const config=normalizeVaultPayload(raw);assertKind(base.target,config);
  return navigator.locks.request('oci-companion-list-write',async()=>{
   const fresh=await descriptor(base.target);sameRevision(base,fresh);if(fresh.kind!=='encrypted')throw gate(fresh);
   const session=await vaultSession(fresh.envelope.id);if(!session||session.epoch!==base.sessionEpoch)throw gate(fresh);
@@ -110,7 +114,7 @@ export async function provisionSource(target,password,expected,isCurrent=()=>tru
 }
 export async function unlockSource(target,password,expected,isCurrent=()=>true){
  const token=await lockEpoch(),base=await descriptor(target);if(expected)sameRevision(expected,base);if(base.kind!=='encrypted')throw gate(base);
- const key=await unlockVault(base.envelope,password);current(isCurrent);
+ const key=await unlockVault(base.envelope,password);assertKind(target,await decryptVault(base.envelope,key));current(isCurrent);
  await navigator.locks.request('oci-companion-list-write',()=>withLockEpoch(token,async()=>{current(isCurrent);sameRevision(base,await descriptor(target));if(target==='local')await cleanupLegacy(base.envelope,key);else await pinTeam(base);}));
  current(isCurrent);await installVaultSession(base.envelope.id,key,token);return readList(target);
 }
@@ -119,7 +123,7 @@ export async function changeVaultPassword(target,currentPassword,newPassword){
  const session=await vaultSession(base.vaultId);if(!session||session.key!==key||session.epoch!==base.sessionEpoch)throw gate(base);
  // A fresh data key and ID prevent someone with an old password/file from
  // using its old data key to decrypt future writes after a password change.
- const created=await createVault({schemaVersion:1,profiles:base.profiles},newPassword);
+ const created=await createVault(base.config,newPassword);
  await navigator.locks.request('oci-companion-list-write',()=>withVaultAccess(base.vaultId,base.sessionEpoch,()=>commitEnvelope(base,created.envelope,created.key)));
  await lockVaults();
 }

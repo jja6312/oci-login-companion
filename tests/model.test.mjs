@@ -17,7 +17,7 @@ test('unknown executable fields are dropped, unknown selector keys rejected',()=
 test('prototype keys do not become selector configuration',()=>{const raw=JSON.parse(JSON.stringify(profile));raw.selectors=JSON.parse('{"__proto__":"x"}');assert.throws(()=>normalizeProfile(raw));});
 test('import conflicts require explicit update choice',()=>{const p=normalizeProfile(profile);const changed={...p,password:'changed'};assert.throws(()=>mergeProfiles([p],[changed]));assert.equal(mergeProfiles([p],[changed],true)[0].password,'changed');});
 test('merge retains unrelated accounts',()=>{const p=normalizeProfile(profile);assert.equal(mergeProfiles([p],[{...p,id:'other'}]).length,2);});
-test('unknown schema versions are rejected',()=>{assert.throws(()=>parseConfig('{"schemaVersion":2,"profiles":[]}'));});
+test('unknown schema versions are rejected',()=>{assert.throws(()=>parseConfig('{"schemaVersion":99,"profiles":[]}'));});
 import {canLearnIdentity,bindingKey,CONSOLE_ORIGIN,patternsFor} from '../extension/lib/model.js';
 import {normalizeAppearance,themeTokens,contrast} from '../extension/lib/appearance.js';
 test('URL-less accounts work; legacy login URL is removed from exports',()=>{const p=normalizeProfile({...profile,identityOrigins:undefined});assert.deepEqual(p.identityOrigins,[]);assert(!('loginUrl' in p));assert(!('loginUrl' in normalizeProfile({...profile,loginUrl:CONSOLE_ORIGIN+'/old'})));});

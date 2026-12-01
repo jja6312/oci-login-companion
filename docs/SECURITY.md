@@ -1,4 +1,4 @@
-# OCI Companion 2.x security design
+# OCI Companion 3.0 security design
 
 This document describes the shipped implementation, not an independent security certification.
 
@@ -18,7 +18,7 @@ does not log out OCI. Password/code co-storage still reduces MFA-factor independ
 
 `lib/vault-crypto.js` uses browser Web Crypto only. Envelope `oci-companion-vault`, version1,
 contains a random UUID, fixed algorithm identifiers, PBKDF2-HMAC-SHA-256 parameters,
-16-byte random salt, encrypted32-byte random data key, and encrypted normalized profile JSON.
+16-byte random salt, encrypted32-byte random data key, and encrypted normalized account or CLI catalog JSON.
 PBKDF2 uses600,000 iterations; parsing accepts600,000–2,000,000 to prevent downgrade and
 unbounded work. New passwords require12+ characters, maximum512; long unique passphrases
 are recommended. There is no server verifier, recovery secret or password cache.
@@ -37,7 +37,7 @@ revoked at OCI and access to shared storage is withdrawn.
 ## Key lifecycle and plaintext
 
 Personal ciphertext is stored in `chrome.storage.local.personalVault`; team ciphertext is in
-the selected file. File handles remain in IndexedDB. No clear password or unwrapped key is
+the selected file. The independent CLI catalog uses another encrypted selected file and a separate IndexedDB handle slot. File handles remain in IndexedDB. No clear password or unwrapped key is
 stored in local/sync storage, IndexedDB, exports, URLs or installer backups.
 
 Unwrapped data keys are kept in **chrome.storage.session**, which Chrome documents as
@@ -47,10 +47,14 @@ to derive a nonextractable wrapping CryptoKey and cleared from UI fields after t
 JavaScript garbage collection and OS memory erasure are not claimed to be controllable.
 
 The UI keeps decrypted records/drafts only while unlocked. Login jobs keep one selected
-profile in session memory for at most3minutes. Global lease expiry is5minutes after trusted
-extension interaction; browser restart/reload/update clears session storage, explicit Alt+L/
-lock and supported device idle/locked events clear it sooner. A session epoch invalidates
-pending KDF results, stale editors and queued job writes. A mutex serializes lease operations;
+profile in session memory for at most3minutes. Each vault key has a fixed14-hour deadline from
+an explicit authenticated unlock, never extended by interaction. The alarm tracks the earliest
+live deadline; expiry removes that vault's key/jobs/status without extending or locking other
+vaults. Access checks enforce deadlines even if alarms are delayed. Browser restart/reload/update,
+explicit Alt+L/lock and supported device locked events clear all keys sooner. Ordinary idle does
+not lock. Device lock delivery is platform/browser-dependent and not a substitute for a tested
+OS lock policy. A session epoch invalidates
+pending KDF results, stale editors and queued job writes. A mutex serializes key/deadline operations;
 commit guards prevent a completed KDF from reinstalling a key after lock. START and bulk-write requests are also bound to their originating vaultID/unlock epoch, so a queued request cannot regain authority after a later unlock.
 
 Lock scrubs customer list/detail DOM, inputs and staged data, removes keys/job/status/identity
@@ -87,6 +91,32 @@ for encrypted input, its source password. Legacy JSON import is explicit and war
 original stays plaintext. Templates contain placeholders only. Native file/host permissions
 remain user-controlled. CSP/packaging integrity is defense in depth, not proof against all
 exfiltration or supply-chain compromise.
+
+## Account schema and independent CLI file
+
+The encrypted envelope/version/KDF remain compatible with2.x. Account payload schema2 adds
+folders and folder references inside authenticated ciphertext. Reading schema1 is supported;
+editing in3.0 writes schema2. All team members must upgrade before shared-file editing because
+older clients cannot open schema2. Import validates folder references; moves retain credentials
+and existing domains. Secret whitespace and leading zeroes remain opaque through TSV parsing.
+
+CLI catalogs have an authenticated `kind: cli` payload and their own selected file/connection/key.
+Account and CLI source kinds are checked before writes; choosing the wrong file cannot convert
+or overwrite it. File CAS, binding checks, downgrade pins, bounded parsing and fresh readback
+apply to CLI writes too. Runtime input values are memory-only, not persisted as CLI defaults.
+Folder defaults and explicit custom-command defaults intentionally persist in encrypted files.
+
+The extension only generates/copies Linux Bash. It does not hold an OCI API key or authenticate
+an OCI CLI profile, call a resource API, execute a subprocess or start a local helper. Generated
+scripts inherit Cloud Shell authentication; optional local profile/region flags are quoted array
+arguments. Runtime resource lookup uses full compartment paths, exact names, all result pages
+and uniqueness checks; no first-result fallback. User values are single-quoted assignments,
+never eval or unescaped template substitution. Shared macro lookups run once per script. Builtin
+commands are read-only. Custom Bash is executable user code: it is visibly labeled and previewable,
+not claimed safe/read-only. Macro references compare revision plus normalized command snapshots
+(excluding only folder metadata), requiring review after actual command changes. These checks
+prevent accidental stale references, not malicious authorized file authors. Clipboard history and
+terminal execution are outside the vault; no password/Bypass/master-key bindings are provided.
 
 ## Evidence and sources
 

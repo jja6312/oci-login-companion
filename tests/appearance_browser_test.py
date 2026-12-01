@@ -2,7 +2,7 @@
 import asyncio,base64,json,os,pathlib,shutil,tempfile
 from playwright.async_api import async_playwright,expect
 from fixture_vault import seed_personal,seed_team,PASSWORD
-R=pathlib.Path(__file__).resolve().parents[1];W=R/'work/v2.1.1/appearance';B='/home/codex/workspaces/oci-login-companion/work/v1.3.1/brave/brave'
+R=pathlib.Path(__file__).resolve().parents[1];W=R/'work'/os.environ.get('OCI_TEST_RELEASE','v2.1.1/appearance');B='/home/codex/workspaces/oci-login-companion/work/v1.3.1/brave/brave'
 PROFILE={'id':'demo','tenancy':'example-tenant','name':'가상 고객사','username':'demo@example.invalid','password':'synthetic-password','bypassCode':'000123'}
 checks=[]
 def ok(s):checks.append(s);print('PASS',s,flush=True)

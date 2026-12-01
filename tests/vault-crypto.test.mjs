@@ -20,3 +20,9 @@ test('legacy JSON is recognized only for an explicit encrypted migration',()=>{a
 test('password rotation with a new envelope defeats the old password and copied old data key',async()=>{const next=await createVault(config,'new separate vault passphrase');await assert.rejects(unlockVault(next.envelope,password));await assert.rejects(decryptVault(next.envelope,created.key));assert.deepEqual(await decryptVault(next.envelope,await unlockVault(next.envelope,'new separate vault passphrase')),config);});
 
 test('full300-entry encrypted vault stays within bounds and roundtrips large base64 payloads',async()=>{const profiles=Array.from({length:300},(_,i)=>({...config.profiles[0],id:'large-'+i,tenancy:'tenant-'+i,password:'x'.repeat(800),bypassCode:'0'.repeat(300)}));const v=await createVault({schemaVersion:1,profiles},password);assert.ok(new TextEncoder().encode(envelopeText(v.envelope)).length<MAX_VAULT_BYTES);assert.deepEqual((await decryptVault(v.envelope,v.key)).profiles,profiles);});
+
+test('account v2 folders and a separate CLI catalog are authenticated payloads without changing envelope wrapping',async()=>{
+ const {defaultCatalog}=await import('../extension/lib/cli-model.js');const configV2={schemaVersion:2,folders:[{id:'ops',name:'Synthetic ops',defaults:{identityDomain:'Default'}}],profiles:[{...config.profiles[0],folderId:'ops'}]};
+ const next=await sealVault(created.envelope,created.key,configV2);assert.deepEqual(next.wrappedKey,created.envelope.wrappedKey);assert.deepEqual(await decryptVault(next,created.key),configV2);
+ const cli=defaultCatalog(),vault=await createVault(cli,password);assert.deepEqual(await decryptVault(vault.envelope,await unlockVault(vault.envelope,password)),cli);assert(!envelopeText(vault.envelope).includes('instance-state'));await assert.rejects(decryptVault(vault.envelope,created.key));
+});

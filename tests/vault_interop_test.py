@@ -1,7 +1,7 @@
 """Independent Python cryptography/Web Crypto interoperability, no customer data."""
 import base64,hashlib,json,os,pathlib,subprocess,uuid
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-R=pathlib.Path(__file__).resolve().parents[1];W=R/'work/v2.0.0/crypto';W.mkdir(parents=True,exist_ok=True)
+R=pathlib.Path(__file__).resolve().parents[1];W=R/'work'/os.environ.get('OCI_TEST_RELEASE','v2.0.0/crypto');W.mkdir(parents=True,exist_ok=True)
 NODE=os.environ.get('PLAYWRIGHT_NODEJS_PATH','/home/codex/.local/bin/node');PW='independent fixture passphrase';checks=[]
 def js(script,data=None):return json.loads(subprocess.check_output([NODE,'--input-type=module','-e',script],cwd=R,input=None if data is None else json.dumps(data,ensure_ascii=False).encode()))
 def ok(s):checks.append(s);print('PASS',s)

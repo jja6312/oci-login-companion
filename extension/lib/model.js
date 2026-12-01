@@ -1,3 +1,4 @@
+import {folderId,normalizeFolders,validateFolderRefs} from './folders.js';
 import {REGIONAL_DOMAIN_PATTERNS} from './regions.js';
 export const MAX_BYTES = 524288;
 export const MAX_PROFILES = 300;
@@ -56,13 +57,19 @@ export function normalizeProfile(raw) {
   return {id, name:str(raw.name || tenancy, '계정 이름', 120, true).trim(), tenancy,
     identityDomain:str(raw.identityDomain ?? 'Default', 'Identity Domain', 150).trim(),
     username:str(raw.username, '아이디', 320, true).trim(), password:str(raw.password, '비밀번호', 2000, true),
-    bypassCode:str(raw.bypassCode, 'Bypass Code', 1000, true), identityOrigins, selectors};
+    bypassCode:str(raw.bypassCode, 'Bypass Code', 1000, true), identityOrigins, selectors,...(raw.folderId!==undefined?{folderId:folderId(raw.folderId)}:{})};
+}
+export function normalizeProfiles(raw){
+ if(!Array.isArray(raw)||raw.length>MAX_PROFILES)throw new Error('최대 300개 계정까지 지원합니다.');const profiles=raw.map(normalizeProfile);
+ if(new Set(profiles.map(p=>p.id)).size!==profiles.length)throw new Error('중복된 계정 ID가 있습니다.');
+ if(new TextEncoder().encode(JSON.stringify(profiles)).length>MAX_BYTES)throw new Error('계정 목록은 512 KiB 이하여야 합니다.');return profiles;
 }
 export function normalizeConfig(raw) {
-  if (!raw || raw.schemaVersion !== 1 || !Array.isArray(raw.profiles) || raw.profiles.length > MAX_PROFILES) throw new Error('schemaVersion: 1과 profiles 배열이 있는 설정 파일이 필요합니다. 최대 300개 계정까지 지원합니다.');
-  const profiles = raw.profiles.map(normalizeProfile);
-  if (new Set(profiles.map(p=>p.id)).size !== profiles.length) throw new Error('중복된 계정 ID가 있습니다.');
-  const result={schemaVersion:1,profiles};
+  if (!raw || ![1,2].includes(raw.schemaVersion) || !Array.isArray(raw.profiles) || raw.profiles.length > MAX_PROFILES) throw new Error('schemaVersion: 1 또는 2와 profiles 배열이 있는 설정 파일이 필요합니다. 최대 300개 계정까지 지원합니다.');
+  const profiles=normalizeProfiles(raw.profiles);
+  if(raw.schemaVersion===1&&(raw.folders?.length||profiles.some(p=>p.folderId)))throw new Error('폴더가 있는 계정 목록은 schemaVersion: 2를 사용해 주세요.');
+  const folders=normalizeFolders(raw.folders);if(raw.schemaVersion===2)validateFolderRefs(profiles,folders);
+  const result=raw.schemaVersion===2?{schemaVersion:2,folders,profiles}:{schemaVersion:1,profiles};
   if(new TextEncoder().encode(JSON.stringify(result)).length>MAX_BYTES)throw new Error('계정 목록은 512 KiB 이하여야 합니다.');
   return result;
 }
@@ -90,7 +97,7 @@ export function mergeProfiles(oldProfiles, incoming, allowUpdates=false) {
     if (map.has(p.id) && JSON.stringify(map.get(p.id)) !== JSON.stringify(p) && !allowUpdates) throw new Error('같은 ID의 계정이 있습니다. 갱신을 허용하거나 ID를 변경해 주세요.');
     map.set(p.id,p);
   }
-  return normalizeConfig({schemaVersion:1, profiles:[...map.values()]}).profiles;
+  return normalizeProfiles([...map.values()]);
 }
 
 export function canEnterBroker(job,details){const q=details.transitionQualifiers||[];let u;try{u=new URL(details.url);}catch{return false;}return details.frameId===0&&isBrokerOrigin(u.origin)&&([CONSOLE_ORIGIN,ENTRY_ORIGIN,job.activeIdentity].filter(Boolean).includes(job.activeOrigin)||isBrokerOrigin(job.activeOrigin))&&!q.includes('from_address_bar')&&!q.includes('forward_back')&&(q.includes('server_redirect')||q.includes('client_redirect')||['link','form_submit'].includes(details.transitionType));}

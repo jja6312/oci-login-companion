@@ -1,6 +1,8 @@
 // Cryptographic primitives are provided by the browser's Web Crypto API.
 // Only this versioned envelope is persisted; passwords and unwrapped keys are not.
-import {normalizeConfig, MAX_BYTES} from './model.js';
+import {MAX_BYTES} from './model.js';
+
+import {normalizeVaultPayload} from './vault-payload.js';
 
 export const VAULT_FORMAT = 'oci-companion-vault';
 export const VAULT_VERSION = 1;
@@ -44,7 +46,7 @@ export function inspectVaultText(text) {
   if(!text.trim())return {kind:'empty',config:{schemaVersion:1,profiles:[]}};
   let raw;try{raw=JSON.parse(text.replace(/^\uFEFF/,''));}catch{throw invalid();}
   if(raw&&Object.hasOwn(raw,'format'))return {kind:'encrypted',envelope:normalizeEnvelope(raw)};
-  return {kind:'legacy',config:normalizeConfig(raw)};
+  return {kind:'legacy',config:normalizeVaultPayload(raw)};
 }
 export function envelopeText(envelope) {return JSON.stringify(normalizeEnvelope(envelope),null,2)+'\n';}
 function aad(envelope, purpose) {return encoder.encode(JSON.stringify([VAULT_FORMAT,VAULT_VERSION,envelope.id,purpose,envelope.kdf]));}
@@ -69,7 +71,7 @@ async function decryptPart(envelope, purpose, part, key, min, max) {
 }
 export async function decryptVault(raw, key) {
   const envelope=normalizeEnvelope(raw);let bytes;
-  try{bytes=await decryptPart(envelope,'payload',envelope.payload,await dataKey(key),16,MAX_BYTES+16);return normalizeConfig(JSON.parse(decoder.decode(bytes)));}
+  try{bytes=await decryptPart(envelope,'payload',envelope.payload,await dataKey(key),16,MAX_BYTES+16);return normalizeVaultPayload(JSON.parse(decoder.decode(bytes)));}
   catch{throw failed();}finally{bytes?.fill(0);}
 }
 export async function unlockVault(raw, password) {
@@ -78,11 +80,11 @@ export async function unlockVault(raw, password) {
   catch{throw failed();}finally{bytes?.fill(0);}
 }
 export async function sealVault(raw, key, config) {
-  const envelope=normalizeEnvelope(raw),bytes=encoder.encode(JSON.stringify(normalizeConfig(config)));
+  const envelope=normalizeEnvelope(raw),bytes=encoder.encode(JSON.stringify(normalizeVaultPayload(config)));
   try{return {...envelope,payload:await encryptPart(envelope,'payload',bytes,await dataKey(key))};}finally{bytes.fill(0);}
 }
 export async function createVault(config, password) {
-  validatePassword(password);const normalized=normalizeConfig(config);
+  validatePassword(password);const normalized=normalizeVaultPayload(config);
   const raw=crypto.getRandomValues(new Uint8Array(32));
   const envelope={format:VAULT_FORMAT,version:VAULT_VERSION,id:crypto.randomUUID(),kdf:{name:'PBKDF2',hash:'SHA-256',iterations:KDF_ITERATIONS,salt:base64(crypto.getRandomValues(new Uint8Array(16)))}};
   try{
