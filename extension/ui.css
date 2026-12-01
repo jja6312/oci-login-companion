@@ -53,3 +53,4 @@ dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);bo
 /* CLI photos keep a clear reading surface for labels and execution context. */
 :root[data-wallpaper=true] .cli-detail>[data-cli=content]{background:var(--panel);padding:16px;border-radius:12px}
 :root[data-wallpaper=true] .cli-detail .detail-heading{background:transparent;padding:0}
+.cli-file-gate .primary{gap:12px}.cli-file-gate .primary kbd{color:inherit}

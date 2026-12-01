@@ -12,22 +12,22 @@ function field(label,name,value='',required=false){const l=el('label','cli-field
 function dialogForm(title){const dialog=el('dialog','cli-dialog'),form=el('form');form.innerHTML='<div class="dialog-heading"><h2></h2><button type="button" class="icon-button" aria-label="닫기"></button></div><div class="dialog-scroll"></div><p class="error-text cli-dialog-error" role="alert"></p><footer class="dialog-footer"><button type="button" class="secondary">취소</button><button type="submit" class="primary">저장</button></footer>';form.querySelector('h2').textContent=title;const close=()=>{dialog.close();dialog.remove();};form.querySelector('.icon-button').append(icon('X'));form.querySelector('.icon-button').onclick=close;form.querySelector('footer .secondary').onclick=close;dialog.addEventListener('cancel',e=>{e.preventDefault();close();});form.onsubmit=e=>e.preventDefault();dialog.append(form);document.body.append(dialog);return {dialog,form,body:form.querySelector('.dialog-scroll'),error:form.querySelector('.error-text'),close};}
 export class CliWorkspace{
  constructor(host,{notify=()=>{},onSearchFocus=()=>{}}={}){
-  this.host=host;this.notify=notify;this.onSearchFocus=onSearchFocus;this.generation=0;this.expanded=new Set([null]);this.expansionId=null;this.query='';this.active=false;this.busy=false;this.selectedId=null;this.inputs={};this.source=null;this.error=null;
+  this.host=host;this.notify=notify;this.onSearchFocus=onSearchFocus;this.generation=0;this.expanded=new Set([null]);this.expansionId=null;this.query='';this.active=false;this.busy=false;this.selectedId=null;this.inputs={};this.source=null;this.error=null;this.accessEntry=null;this.gateIdentity=null;
   host.innerHTML='<aside class="sidebar" aria-label="CLI 목록"><div class="list-toolbar"><button class="source-button" data-cli="file">CLI 파일</button><button class="icon-button" data-cli="refresh" aria-label="CLI 목록 새로 읽기"></button></div><div class="list-caption">명령 · 매크로<button class="text-button" data-cli="folders">폴더 관리</button></div><div class="account-list" data-cli="list"></div><div class="sidebar-footer"><span data-cli="filename"></span><span>Tab 입력 · Alt+C 복사</span></div></aside><section class="detail cli-detail" aria-label="CLI 스크립트"><div data-cli="content"></div></section>';
-  this.get('refresh').append(icon('RefreshCw'));this.get('refresh').onclick=()=>this.safe(()=>this.load());this.get('file').onclick=()=>this.fileDialog();this.get('folders').onclick=()=>this.safe(async()=>{const base=await this.editable();folderDialog({base,kind:'cli',save:writeConfig,onSaved:()=>this.load()});});
-  chrome.storage.onChanged.addListener((changes,area)=>{if(area==='session'&&changes.vaultKeys&&this.source&&!changes.vaultKeys.newValue?.[this.source.vaultId]){this.scrub();if(this.active)this.load();}else if(area==='local'&&changes.cliChangedAt&&this.active&&!this.busy&&!document.querySelector('dialog[open]'))this.load();});
+  this.get('refresh').append(icon('RefreshCw'));this.get('refresh').onclick=()=>{if(!this.busy&&!this.copying)this.safe(()=>this.load());};this.get('file').onclick=()=>{if(!this.busy)this.fileDialog();};this.get('folders').onclick=()=>this.safe(async()=>{const base=await this.editable();folderDialog({base,kind:'cli',save:writeConfig,onSaved:()=>this.load()});});
+  chrome.storage.onChanged.addListener((changes,area)=>{const globalLock=changes.vaultLockEpoch?.oldValue&&changes.vaultLockEpoch.oldValue!==changes.vaultLockEpoch.newValue;if(area==='session'&&(globalLock||changes.vaultKeys&&this.source&&!changes.vaultKeys.newValue?.[this.source.vaultId])){this.scrub();if(this.active)this.load();}else if(area==='local'&&changes.cliChangedAt&&this.active&&!this.busy&&!document.querySelector('dialog[open]'))this.load();});
   window.addEventListener('pagehide',()=>this.scrub());window.addEventListener('focus',()=>this.refresh());setInterval(()=>this.refresh(),5000);
  }
  get(name){return this.host.querySelector('[data-cli="'+name+'"]');}
  async safe(fn){try{await fn();}catch(e){if(e.name!=='AbortError')this.notify(e.message,true);}}
- scrub(){this.generation++;this.query='';this.host.dispatchEvent(new CustomEvent('cliscrub'));this.inputs={};this.source=null;this.selectedId=null;this.get('list').replaceChildren();this.get('content').replaceChildren();this.get('filename').textContent='';for(const d of document.querySelectorAll('.cli-dialog,.folder-dialog[data-source-target=cli]')){d.close();d.remove();}}
+ scrub(){this.generation++;this.gateIdentity=null;this.query='';this.host.dispatchEvent(new CustomEvent('cliscrub'));this.inputs={};this.source=null;this.selectedId=null;this.get('list').replaceChildren();this.get('content').replaceChildren();this.get('filename').textContent='';for(const d of document.querySelectorAll('.cli-dialog,.folder-dialog[data-source-target=cli]')){d.close();d.remove();}}
  async show(){this.active=true;await this.load();}
  hide(){this.active=false;this.scrub();}
- async refresh(){if(this.active&&!document.hidden&&!this.busy&&!this.reading&&!document.querySelector('dialog[open]'))await this.load();}
+ async refresh(){if(this.active&&!document.hidden&&!this.busy&&!this.copying&&!this.reading&&!document.querySelector('dialog[open]'))await this.load();}
  async load({focus=false}={}){
   const generation=++this.generation;this.reading=true;
-  try{const source=await readList('cli');if(generation!==this.generation)return;const previous=this.source;this.error=null;this.source=source;if(this.expansionId!==source.vaultId){this.expansionId=source.vaultId;this.expanded=new Set([null,...source.folders.map(f=>f.id)]);}if(previous&&previous.revision===source.revision&&!focus)return;this.render();if(focus)this.focusInput();}
-  catch(error){if(generation!==this.generation)return;this.source=null;this.error=error;this.inputs={};this.render();}
+  try{const entry=await handleEntryGet('cli');if(generation!==this.generation)return;this.accessEntry=entry;const source=await readList('cli');if(generation!==this.generation)return;const previous=this.source;this.error=null;this.source=source;if(this.expansionId!==source.vaultId){this.expansionId=source.vaultId;this.expanded=new Set([null,...source.folders.map(f=>f.id)]);}if(previous&&previous.revision===source.revision&&previous.connection===source.connection&&previous.sessionEpoch===source.sessionEpoch&&!focus)return;this.render();if(focus)this.focusInput();}
+  catch(error){if(generation!==this.generation)return;this.source=null;this.error=error;this.inputs={};this.render();if(focus)this.focusInput();}
   finally{this.reading=false;}
  }
  items(){return this.source?[...this.source.config.commands,...this.source.config.macros]:[];}
@@ -35,8 +35,11 @@ export class CliWorkspace{
  search(query){this.query=query;const matches=this.items().filter(i=>!query||i.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()));if(!matches.some(i=>i.id===this.selectedId)){this.selectedId=matches[0]?.id;this.inputs={};}this.render();}
  renderList(){const items=this.items().filter(i=>!this.query||i.name.toLocaleLowerCase().includes(this.query.toLocaleLowerCase()));if(!items.some(i=>i.id===this.selectedId))this.selectedId=items[0]?.id;renderFolderList(this.get('list'),items,this.source?.folders||[],this.query,this.expanded,this.selectedId,id=>{if(this.selectedId!==id)this.inputs={};this.selectedId=id;this.render();this.focusInput();},id=>{if(!this.query){if(this.expanded.has(id))this.expanded.delete(id);else this.expanded.add(id);}this.renderList();});}
  render(){
-  this.get('list').replaceChildren();this.get('content').replaceChildren();this.get('folders').disabled=!this.source;this.get('filename').textContent=this.source?.label||'';
-  if(!this.source){this.renderGate();return;}
+  this.get('list').replaceChildren();this.get('folders').disabled=!this.source;this.get('filename').textContent=this.source?.label||this.accessEntry?.handle?.name||'';
+  // A repeated locked/empty/permission result is the same form, not a new screen.
+  // Keep passwords only in that DOM node until a real source/lock transition.
+  if(!this.source){const e=this.error,id=JSON.stringify([this.accessEntry?.key,e?.code,e?.revision,e?.connection,e?.message]);if(this.gateIdentity===id&&this.get('content').childElementCount)return;this.gateIdentity=id;this.get('content').replaceChildren();this.renderGate();return;}
+  this.gateIdentity=null;this.get('content').replaceChildren();
   this.renderList();const item=this.selected(),content=this.get('content');
   if(!item){if(this.query){content.append(el('p','muted','검색 결과가 없습니다.'));return;}content.append(button('명령 추가',()=>this.editCommand(), 'primary'));return;}
   const path=el('p','context-path','CLI / '+(this.source.folders.find(f=>f.id===item.folderId)?.name||'미분류'));content.append(path);
@@ -52,7 +55,18 @@ export class CliWorkspace{
   const status=el('p','error-text');status.id='cli-copy-status';status.setAttribute('role','status');form.append(status);const copy=el('button','primary cli-copy','스크립트 복사');copy.type='submit';copy.setAttribute('aria-keyshortcuts','Alt+C');copy.append(el('kbd','','Alt+C'));form.append(copy);form.onsubmit=e=>{e.preventDefault();this.copy();};content.append(form);
  }
  captureInputs(){const form=this.host.querySelector('#cli-run-form');if(form)this.inputs=Object.fromEntries(new FormData(form));}
- focusInput(){this.host.querySelector('#cli-run-form input[required]')?.focus({preventScroll:true});}
+ focusInput(){if(this.active&&!document.querySelector('dialog[open]'))this.host.querySelector('#cli-run-form input[required],#cli-vault-form input[name=password],[data-cli=allow-access]')?.focus({preventScroll:true});}
+ async allowAccess(button){
+  if(this.busy||!this.accessEntry?.handle)return;const entry=this.accessEntry,generation=++this.generation;this.busy=true;button.disabled=true;
+  try{
+   // Invoke the native request in the click task, before any IndexedDB await.
+   const allowed=await requestFileAccess(entry.handle,'read');
+   const current=await handleEntryGet('cli');if(generation!==this.generation||!this.active)return;
+   if(current.key!==entry.key){await this.load();throw new Error('CLI 파일 연결이 변경되었습니다. 현재 파일을 확인하세요.');}
+   if(!allowed)throw new Error('파일 접근이 허용되지 않았습니다. 파일 접근 허용을 다시 눌러 주세요.');
+   await this.load({focus:true});
+  }finally{this.busy=false;button.disabled=false;}
+ }
  async copy(){
   const form=this.host.querySelector('#cli-run-form');if(!form||this.copying)return;if(!form.reportValidity())return;this.captureInputs();const values={...this.inputs},base=this.source,item=this.selected(),generation=this.generation;this.copying=true;
   try{const fresh=await readList('cli');if(generation!==this.generation||!this.active)return;if(fresh.connection!==base.connection||fresh.revision!==base.revision||fresh.sessionEpoch!==base.sessionEpoch){await this.load();throw new Error('CLI 파일이 변경되었습니다. 최신 명령과 입력값을 확인하고 다시 복사하세요.');}const script=generateBash(fresh.config,item,values);await withVaultAccess(fresh.vaultId,fresh.sessionEpoch,()=>navigator.clipboard.writeText(script));if(generation===this.generation){this.host.querySelector('#cli-copy-status').textContent='';this.notify('Linux Bash 스크립트를 복사했습니다');}}
@@ -63,19 +77,22 @@ export class CliWorkspace{
   if(['VAULT_CREATE','VAULT_MIGRATE','VAULT_LOCKED','VAULT_UNLOCK'].includes(e.code)){
    const setup=e.code==='VAULT_CREATE'||e.code==='VAULT_MIGRATE',form=el('form','vault-form');form.id='cli-vault-form';form.append(icon('LockKeyhole'),el('h2','',setup?'CLI 금고 만들기':'CLI 금고 잠금 해제'),el('p','muted',setup?'명령·매크로를 이 파일에 암호화해 저장합니다. 암호는 파일과 별도로 보관하세요.':'연결된 CLI 파일의 금고 암호를 입력하세요.'));
    const f=field(setup?'새 금고 암호':'금고 암호','password','',true);f.lastChild.type='password';f.lastChild.maxLength=512;f.lastChild.minLength=setup?12:0;form.append(f);if(setup){const c=field('금고 암호 확인','confirm','',true);c.lastChild.type='password';c.lastChild.maxLength=512;form.append(c);}
-   const error=el('p','error-text');error.setAttribute('role','alert');form.append(error);const submit=el('button','primary',setup?'암호화하여 저장':'잠금 해제');submit.type='submit';submit.append(el('kbd','','Enter'));form.append(submit,el('p','muted','14시간 유지 · 재시작·수동/기기 잠금 시 다시 인증'));form.onsubmit=async event=>{event.preventDefault();if(this.busy)return;const password=form.elements.password.value;if(setup&&password!==form.elements.confirm.value){error.textContent='금고 암호 확인이 일치하지 않습니다.';return;}const generation=this.generation;this.busy=true;submit.disabled=true;try{if(setup){const entry=await handleEntryGet('cli');if(!await requestFileAccess(entry.handle,'readwrite'))throw new Error('파일 쓰기를 허용해 주세요.');await provisionSource('cli',password,e,()=>generation===this.generation);}else await unlockSource('cli',password,e,()=>generation===this.generation);if(generation!==this.generation)return;await this.load({focus:true});}catch(err){error.textContent=err.message;}finally{this.busy=false;submit.disabled=false;for(const input of form.querySelectorAll('input'))input.value='';}};content.append(form);return;
+   const error=el('p','error-text');error.setAttribute('role','alert');form.append(error);const submit=el('button','primary',setup?'암호화하여 저장':'잠금 해제');submit.type='submit';submit.append(el('kbd','','Enter'));form.append(submit,el('p','muted','14시간 유지 · 재시작·수동/기기 잠금 시 다시 인증'));form.onsubmit=async event=>{event.preventDefault();if(this.busy)return;const password=form.elements.password.value;if(setup&&password!==form.elements.confirm.value){error.textContent='금고 암호 확인이 일치하지 않습니다.';return;}const generation=++this.generation,expected=this.error;this.busy=true;submit.disabled=true;try{if(setup){if(!await requestFileAccess(this.accessEntry?.handle,'readwrite'))throw new Error('파일 쓰기를 허용해 주세요.');await provisionSource('cli',password,expected,()=>generation===this.generation);}else await unlockSource('cli',password,expected,()=>generation===this.generation);if(generation!==this.generation)return;await this.load({focus:true});}catch(err){error.textContent=err.message;}finally{this.busy=false;submit.disabled=false;for(const input of form.querySelectorAll('input'))input.value='';}};content.append(form);return;
   }
   const gate=el('div','cli-file-gate');gate.append(el('h2','','CLI 파일'),el('p','muted','명령·매크로를 공유할 파일을 선택하세요. 계정 금고와 별도로 관리합니다.'));const actions=el('div','button-row');actions.append(button('기존 파일 선택',()=>this.safe(()=>this.pick('open'))),button('새 파일 만들기',()=>this.safe(()=>this.pick('save')),'primary'));gate.append(actions);
-  if(e.code==='TEAM_PERMISSION'){const open=button('파일 접근 허용',()=>this.safe(async()=>{const entry=await handleEntryGet('cli');await requestFileAccess(entry.handle,'readwrite');await this.load({focus:true});}),'primary');gate.append(open);}
-  if(e.code!=='TEAM_NOT_CONNECTED')gate.append(el('p','error-text',e.message));if(!window.showOpenFilePicker)gate.append(el('p','error-text','이 브라우저의 File System Access API를 켠 뒤 다시 여세요. Brave는 brave://flags/#file-system-access-api에서 설정합니다.'));content.append(gate);
+  if(e.code==='TEAM_PERMISSION'){const open=button('파일 접근 허용',()=>this.safe(()=>this.allowAccess(open)),'primary');open.dataset.cli='allow-access';open.append(el('kbd','','Enter'));gate.append(open);}
+  if(e.code!=='TEAM_NOT_CONNECTED')gate.append(el('p','error-text',e.code==='TEAM_PERMISSION'?'CLI 파일 접근을 허용해 주세요.':e.message));if(!window.showOpenFilePicker)gate.append(el('p','error-text','이 브라우저의 File System Access API를 켠 뒤 다시 여세요. Brave는 brave://flags/#file-system-access-api에서 설정합니다.'));content.append(gate);
  }
  async pick(kind){
+  if(this.busy)return;const generation=++this.generation;this.busy=true;
+  try{
   const options={id:'oci-cli-library',types:[{description:'OCI CLI 암호화 금고',accept:{'application/json':['.json']}}]};
   const handle=kind==='open'?(await window.showOpenFilePicker({...options,multiple:false}))[0]:await window.showSaveFilePicker({...options,suggestedName:'oci-cli-library.vault.json'});
   if(kind==='open')await validateTeamFile(handle);else await createTeamFile(handle);
-  await requestFileAccess(handle,'readwrite');await handleSet(handle,'cli');this.scrub();await this.load();
+  if(generation!==this.generation||!this.active)return;await handleSet(handle,'cli');if(generation!==this.generation||!this.active)return;this.scrub();await this.load({focus:true});
+  }finally{this.busy=false;}
  }
- async editable(){let base=await readList('cli');if(!base.writable){const entry=await handleEntryGet('cli');if(!await requestFileAccess(entry.handle,'readwrite'))throw new Error('CLI 파일 쓰기를 허용해 주세요.');base=await readList('cli');}return base;}
+ async editable(){const base=this.source;if(base&&!base.writable&&!await requestFileAccess(base.handle,'readwrite'))throw new Error('CLI 파일 쓰기를 허용해 주세요.');const fresh=await readList('cli');if(base&&fresh.connection!==base.connection)throw new Error('CLI 파일 연결이 변경되었습니다. 현재 파일을 확인하세요.');return fresh;}
  fileDialog(){
   const d=dialogForm('CLI 파일');d.form.querySelector('footer .primary').hidden=true;d.body.append(el('p','muted',this.source?.label||'연결된 파일 없음'));const actions=el('div','button-row');actions.append(button('기존 파일 선택',()=>this.safe(async()=>{d.close();await this.pick('open');})),button('새 파일 만들기',()=>this.safe(async()=>{d.close();await this.pick('save');})));d.body.append(actions);
   if(this.source){d.body.append(button('암호화 파일 내보내기',()=>this.safe(async()=>{const text=await encryptedExport('cli'),url=URL.createObjectURL(new Blob([text],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='oci-cli-library.vault.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);d.close();})));d.body.append(el('hr'),el('h3','','금고 암호 변경'));
