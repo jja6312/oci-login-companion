@@ -13,6 +13,7 @@
       const response=await send({type:'CONTEXT'});
       if(!response?.ok){close();return;}ctx=response.context;
       if(Date.now()>ctx.expiresAt){close();return;}
+      if(OCILoginEngine.prepare(ctx,()=>!stop&&!!ctx&&Date.now()<=ctx.expiresAt))return;
       const plan=OCILoginEngine.describe(ctx);if(!plan)return;
       if(plan.error){await send({type:'ERROR'});close();return;}
       if(plan.complete){await send({type:'COMPLETE'});close();return;}

@@ -1,10 +1,49 @@
 /* Shared with fixture tests. Runs only in Chrome's isolated content-script world. */
 (() => {
-  if (globalThis.OCILoginEngine?.version==='2.0.0') return;
+  if (globalThis.OCILoginEngine?.version==='3.0.3') return;
   const rendered=e=>e && !e.hidden && e.getClientRects().length>0 && getComputedStyle(e).visibility!=='hidden' && getComputedStyle(e).display!=='none';
   const visible=e=>rendered(e)&&!e.disabled&&e.getAttribute('aria-disabled')!=='true';
   const text=e=>(e.innerText||e.value||e.getAttribute('aria-label')||'').trim().replace(/\s+/g,' ');
   const all=(s,root=document)=>[...root.querySelectorAll(s)].filter(visible);
+  const countryAttempts=new WeakMap();
+  const accountEntry=ctx=>ctx.accountEntry===true&&!ctx.identity&&!ctx.broker&&location.origin==='https://www.oracle.com'&&location.pathname==='/cloud/sign-in.html';
+  function countryPrompt(){
+    const roots=all('#acs-wrapper.acs-wrapper[role="dialog"][data-trackas="active-country-select"]');
+    if(roots.length>1)throw new Error('ambiguous country prompt');
+    const root=roots[0];if(!root)return null;
+    // Oracle's own close action keeps the current country/page. Never choose a
+    // locale, accept cookies or dismiss a generic dialog on a sign-in page.
+    const controls=all('button.acs-close[aria-label="close country selector"]',root);
+    if(controls.length>1)throw new Error('ambiguous country close');
+    return {root,button:controls[0]};
+  }
+  function prepare(ctx,canContinue=()=>true){
+    if(!accountEntry(ctx)||ctx.mode!=='login')return false;
+    const prompt=countryPrompt();if(!prompt)return false;
+    const attempt=countryAttempts.get(prompt.root)||{count:0,next:0};
+    if(prompt.button&&attempt.count<5&&Date.now()>=attempt.next){
+      if(!canContinue())throw new Error('vault locked');
+      countryAttempts.set(prompt.root,{count:attempt.count+1,next:Date.now()+700});prompt.button.click();
+    }
+    return true; // Let Oracle's native handler/close transition settle first.
+  }
+  async function entryReady(plan,ctx,value,active){
+    const until=Math.min(ctx.expiresAt||Infinity,Date.now()+8000);let stable=0;
+    while(Date.now()<until){
+      active();
+      if(!plan.input.isConnected||!plan.submit?.isConnected)throw new Error('entry controls changed');
+      if(prepare(ctx,()=>{active();return true;})){stable=0;await new Promise(r=>setTimeout(r,100));continue;}
+      // Oracle restores its remembered account after asynchronous jQuery ready.
+      // Keep the explicitly claimed tenancy until its native validation is ready.
+      if(plan.input.value!==value){setValue(plan.input,value);stable=0;}
+      plan.input.dispatchEvent(new KeyboardEvent('keyup',{key:'Unidentified',bubbles:true}));
+      if(visible(plan.submit)&&!plan.submit.closest('.rc63submit.inActive')&&plan.input.value===value){
+        if(!stable)stable=Date.now();if(Date.now()-stable>=250)return;
+      }else stable=0;
+      await new Promise(r=>setTimeout(r,100));
+    }
+    throw new Error('entry not ready');
+  }
   const patterns={
     tenancy:/^(next|continue|다음|계속|테넌시로 이동)$/i,
     changeTenancy:/^(change tenancy|change cloud account|테넌시 변경|클라우드 계정 변경)$/i,
@@ -155,6 +194,8 @@
     if(plan.stage==='credentials') {if(plan.input)setValue(plan.input,fields.username);setValue(plan.password,fields.password);}
     else if(plan.input)setValue(plan.input,fields.value);
     if(plan.input&&plan.stage==='tenancy'&&plan.input.value.trim().toLowerCase()!==fields.value.trim().toLowerCase())throw new Error('tenancy input did not apply');
+    const entry=accountEntry(ctx)&&ctx.mode==='login'&&plan.stage==='tenancy';
+    if(entry)await entryReady(plan,ctx,fields.value,active);
     if(plan.choice){active();plan.choice.click();await new Promise(r=>setTimeout(r,120));active();}
     if(plan.verify&&!plan.verify())throw new Error('session changed');
     const applied=await ack();active();if(!applied?.ok)throw new Error('step expired');
@@ -167,8 +208,12 @@
       do{await new Promise(r=>setTimeout(r,100));active();}while(action.isConnected&&!visible(action)&&Date.now()<until);
       if(plan.verify&&!plan.verify())throw new Error('session changed');
       if(!action.isConnected||!visible(action))throw new Error('submit unavailable');
+      if(entry){
+        if(prepare(ctx,()=>{active();return true;}))await entryReady(plan,ctx,fields.value,active);
+        if(plan.input.value!==fields.value||action.closest('.rc63submit.inActive'))throw new Error('entry target changed');
+      }
       active();action.click();
     }
   }
-  globalThis.OCILoginEngine={version:'2.0.0',describe,execute,visible};
+  globalThis.OCILoginEngine={version:'3.0.3',prepare,describe,execute,visible};
 })();

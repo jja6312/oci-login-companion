@@ -172,7 +172,7 @@ async function handle(m,s){
   // A regional broker never receives username/password/bypass data, even when
   // an imported profile lists that host as an identity origin.
   if(regional&&['CLAIM','APPLIED'].includes(m.type)&&!['domainOpen','domainPick','domain'].includes(m.stage))return {ok:false};
-  if(m.type==='CONTEXT'){if(j.contentDocumentId!==s.documentId){j.contentDocumentId=s.documentId;trace(j,'content-ready');await putJob(id,j);}return {ok:true,context:{tenancy:j.profile.tenancy,identityDomain:j.profile.identityDomain,selectors:regional?Object.fromEntries(Object.entries(j.profile.selectors).filter(([k])=>['domain','submitDomain'].includes(k))):j.profile.selectors,identity,broker,domainOnly:regional,username:broker?j.profile.username:undefined,mode:j.mode,expiresAt:j.expiresAt,tenancyVerified:j.tenancyVerified,applied:Object.keys(j.applied)}};}
+  if(m.type==='CONTEXT'){if(j.contentDocumentId!==s.documentId){j.contentDocumentId=s.documentId;trace(j,'content-ready');await putJob(id,j);}return {ok:true,context:{accountEntry:origin===ENTRY_ORIGIN,tenancy:j.profile.tenancy,identityDomain:j.profile.identityDomain,selectors:regional?Object.fromEntries(Object.entries(j.profile.selectors).filter(([k])=>['domain','submitDomain'].includes(k))):j.profile.selectors,identity,broker,domainOnly:regional,username:broker?j.profile.username:undefined,mode:j.mode,expiresAt:j.expiresAt,tenancyVerified:j.tenancyVerified,applied:Object.keys(j.applied)}};}
   if(m.type==='CLAIM'){
     // Re-read the encrypted source before releasing any stage fields. A team
     // password rotation, changed account or revoked file binding cancels this job.

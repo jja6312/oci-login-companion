@@ -101,8 +101,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--chromium', required=True, type=Path)
     parser.add_argument('--key', required=True, type=Path)
-    parser.add_argument('--out', type=Path, default=ROOT / 'dist/android-nightly-test7')
-    parser.add_argument('--trial', type=int, default=7)
+    parser.add_argument('--out', type=Path, default=ROOT / 'dist/android-nightly-test8')
+    parser.add_argument('--trial', type=int, default=8)
     args = parser.parse_args()
     key = args.key.resolve(strict=True)
     if key.is_relative_to(ROOT) or not key.is_file():

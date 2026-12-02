@@ -7,7 +7,7 @@ import asyncio,json,pathlib,shutil,re,ssl,socket,subprocess,sys,time,os
 from types import SimpleNamespace
 from playwright.async_api import async_playwright,expect
 ROOT=pathlib.Path(__file__).resolve().parents[1];WORK=ROOT/'work'/os.environ.get('OCI_TEST_RELEASE','v1.3.0');WORK.mkdir(parents=True,exist_ok=True)
-CHROME='/home/codex/.cache/ms-playwright/chromium-1243/chrome-linux-arm64/chrome'
+CHROME=os.environ.get('OCI_TEST_CHROMIUM','/home/codex/.cache/ms-playwright/chromium-1243/chrome-linux-arm64/chrome')
 IDENTITY='https://idcs-fixture.identity.oraclecloud.com';CONSOLE='https://cloud.oracle.com';BROKER='https://login.oci.oraclecloud.com';ENTRY='https://www.oracle.com';REGIONAL='https://login.us-ashburn-1.oraclecloud.com';REGIONAL_OCI='https://login.us-ashburn-1.oci.oraclecloud.com';OTHER_ROUTE='https://api.us-ashburn-1.oraclecloud.com'
 PROFILE={'id':'fixture-seoul','name':'서울 운영 계정','tenancy':'cloudragon-prod','identityDomain':'Default','username':'operator@example.invalid','password':'fixture-password','bypassCode':'000123','identityOrigins':[],'selectors':{}}
 checks=[]
@@ -49,6 +49,8 @@ async def main():
   # Model Chrome leaving executeScript pending without altering production
   # timeouts or timer APIs. The shipped worker must release its per-tab queue.
   worker_path=ext/'worker.js';worker_path.write_text(worker_path.read_text()+"\nconst fixtureExecute=chrome.scripting.executeScript.bind(chrome.scripting),fixtureRegister=chrome.scripting.registerContentScripts.bind(chrome.scripting);chrome.scripting.executeScript=async(args)=>{const frame=await chrome.webNavigation.getFrame({tabId:args.target.tabId,frameId:0}).catch(()=>null);if(globalThis.fixtureHoldSessionInjection&&frame?.url.includes('/v2/ui/sessionPicker'))return new Promise(()=>{});return fixtureExecute(args);};chrome.scripting.registerContentScripts=scripts=>fixtureRegister(scripts.map(s=>({...s,matches:s.matches.filter(x=>!globalThis.fixtureNoBrokerDriver||x!=='https://login.oci.oraclecloud.com/*')})));\n")
+ if os.environ.get('OCI_TEST_RUNTIME_REF'):
+  for name in ['engine.js','content.js','worker.js']:(ext/name).write_bytes(subprocess.check_output(['git','show',os.environ['OCI_TEST_RUNTIME_REF']+':extension/'+name],cwd=ROOT))
  m=json.loads((ext/'manifest.json').read_text());m['host_permissions']=auth_permissions(ext);(ext/'manifest.json').write_text(json.dumps(m))
  profdir=WORK/'browser-profile';shutil.rmtree(profdir,ignore_errors=True)
  shots=WORK/'screenshots';shots.mkdir(exist_ok=True);errors=[];scenario='session-match' if '--session-only' in sys.argv else 'normal';requests=[]
@@ -75,12 +77,15 @@ async def main():
     else:body=form('<select id="identityDomain"><option>Other</option><option>Default</option></select>',IDENTITY+'/credentials',"identityDomain.value==='Default'",'Continue')
    elif url==ENTRY+'/cloud/sign-in.html':
     # Public Oracle entry uses an anchor outside a form, not a submit button.
-    if scenario in ['regional-unverified','regional-domain-unverified']:body=html('<p>Continue</p>',f"location.replace('{BROKER}/v1/oauth2/authorize');")
+    if scenario.startswith('entry-'):
+     from entry_popup_cases import fixture
+     body=fixture(scenario,PROFILE,CONSOLE+'/domain')
+    elif scenario in ['regional-unverified','regional-domain-unverified']:body=html('<p>Continue</p>',f"location.replace('{BROKER}/v1/oauth2/authorize');")
     elif scenario.startswith('session-') and scenario!='session-entry':body=html('<p>Unexpected session redirect fixture</p>',f"location.replace('{BROKER}/v2/ui/sessionPicker');")
     elif scenario=='hold':body=html('<p>Waiting for tenancy UI</p>')
     else:
      next_url=CONSOLE+'/regional-domain-route' if scenario.startswith('regional-domain') else BROKER+'/v2/ui/domains' if scenario=='session-entry' else CONSOLE+'/domain'
-     body=html('<input type="search" aria-label="Site search"><input id="cloudAccountName" type="input" value="previous-fixture-tenant"><div class="rc63submit inActive"><div class="obttn"><a id="cloudAccountButton" href="javascript:void(0)">Next</a></div></div>',f"cloudAccountButton.onclick=()=>{{if(cloudAccountName.value==='cloudragon-prod')location.href='{next_url}';}}")
+     body=html('<input type="search" aria-label="Site search"><input id="cloudAccountName" type="input" value="previous-fixture-tenant"><div class="rc63submit inActive"><div class="obttn"><a id="cloudAccountButton" href="javascript:void(0)">Next</a></div></div>',f"cloudAccountName.onkeyup=()=>document.querySelector('.rc63submit').classList.remove('inActive');cloudAccountButton.onclick=()=>{{if(cloudAccountName.value==='cloudragon-prod')location.href='{next_url}';}}")
    elif url==BROKER+'/v1/oauth2/authorize':
     hop=OTHER_ROUTE if scenario=='regional-other' else REGIONAL_OCI if scenario in ['regional-oci','regional-domain-oci'] else REGIONAL
     body=html('<p>Authorize</p>',f"location.href='{hop}/v1/oauth2/authorize';")
@@ -136,6 +141,7 @@ async def main():
     if scenario=='custom':body=html('<form><label><input id="factor" name="factor" type="radio" hidden>Bypass Code</label><button>Continue</button></form>',f"document.querySelector('form').onsubmit=e=>{{e.preventDefault();if(factor.checked)location.href='{IDENTITY}/bypass';}}")
     else:body=html('<button id="next"><h3>Use a bypass code</h3></button>',f"next.onclick=()=>location.href='{IDENTITY}/bypass';")
    elif url==IDENTITY+'/bypass':body=form('<label>Bypass Code<input id="verificationCode" autocomplete="one-time-code"></label>',CONSOLE+'/done',"verificationCode.value==='000123'",'Verify')
+   elif url==ENTRY+'/fixture-readback':body=html('<p>Read fixture session state</p>')
    elif url==CONSOLE+'/done':body=html('<main data-testid="oci-console">Oracle Cloud Console fixture</main>')
    elif url=='https://idcs-untrusted.identity.oraclecloud.com/credentials':body=html('<input id="username"><input id="password" type="password"><button>Sign in</button>')
    else:await r.abort();return
@@ -161,6 +167,14 @@ async def main():
   page=await ctx.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
   await page.goto(f'chrome-extension://{eid}/options.html');await page.locator('#add').wait_for();await page.wait_for_timeout(300)
   await seed_personal(page,[]);await page.locator('#refresh').click()
+  if '--entry-only' in sys.argv:
+   from entry_popup_cases import run
+   await seed_personal(page,[PROFILE]);await page.locator('#refresh').click()
+   def choose(value):
+    nonlocal scenario
+    scenario=value
+   await run(ctx,page,worker,PROFILE,WORK,choose,baseline='--baseline' in sys.argv);assert not errors,errors
+   await ctx.close();server.close();await server.wait_closed();return
   if '--session-only' in sys.argv:
    await seed_personal(page,[PROFILE])
    await worker.evaluate("()=>{globalThis.fixtureObservedKinds=new Set();chrome.storage.onChanged.addListener((changes,area)=>{if(area==='session')for(const [key,v] of Object.entries(changes))if(key.startsWith('job:'))for(const event of v.newValue?.trace||[])fixtureObservedKinds.add(event.kind);});}")

@@ -1,0 +1,318 @@
+{
+  "version": "3.0.3",
+  "installerRevision": 25,
+  "node": {
+    "total": 91,
+    "passedOnLinux": 91,
+    "realBashMockOciTests": 4,
+    "windowsBashTestsSkipped": 4
+  },
+  "browser": {
+    "entryBrave": {
+      "count": 16,
+      "checks": [
+        "entry-country completes tenancy/domain/password/bypass with one correct Next and no locale change",
+        "entry-init-late completes tenancy/domain/password/bypass with one correct Next and no locale change",
+        "entry-country-init completes tenancy/domain/password/bypass with one correct Next and no locale change",
+        "entry-remembered completes tenancy/domain/password/bypass with one correct Next and no locale change",
+        "entry-no-popup completes tenancy/domain/password/bypass with one correct Next and no locale change",
+        "entry-country-late completes tenancy/domain/password/bypass with one correct Next and no locale change",
+        "entry-handler-late completes tenancy/domain/password/bypass with one correct Next and no locale change",
+        "ambiguous country close buttons stop before tenancy submission",
+        "unrelated consent dialog is never dismissed and no credentials are submitted",
+        "fill-only cannot trigger country dismissal",
+        "identity cannot trigger country dismissal",
+        "broker cannot trigger country dismissal",
+        "non-entry context cannot trigger country dismissal",
+        "even a forged entry context cannot dismiss dialogs on a console origin",
+        "original cookies and remembered localStorage survive every country-dismissal flow",
+        "locking the vault during entry initialization cancels the pending submit and removes the login job"
+      ],
+      "scenarios": [
+        {
+          "case": "entry-country",
+          "step": "complete",
+          "normalWindow": true,
+          "stats": {
+            "close": 1,
+            "locale": 0,
+            "submit": 1,
+            "blocked": 0,
+            "wrong": 0,
+            "keyup": 5
+          }
+        },
+        {
+          "case": "entry-init-late",
+          "step": "complete",
+          "normalWindow": true,
+          "stats": {
+            "close": 0,
+            "locale": 0,
+            "submit": 1,
+            "blocked": 0,
+            "wrong": 0,
+            "keyup": 16
+          }
+        },
+        {
+          "case": "entry-country-init",
+          "step": "complete",
+          "normalWindow": true,
+          "stats": {
+            "close": 1,
+            "locale": 0,
+            "submit": 1,
+            "blocked": 0,
+            "wrong": 0,
+            "keyup": 12
+          }
+        },
+        {
+          "case": "entry-remembered",
+          "step": "complete",
+          "normalWindow": true,
+          "stats": {
+            "close": 0,
+            "locale": 0,
+            "submit": 1,
+            "blocked": 0,
+            "wrong": 0,
+            "keyup": 5
+          }
+        },
+        {
+          "case": "entry-no-popup",
+          "step": "complete",
+          "normalWindow": true,
+          "stats": {
+            "close": 0,
+            "locale": 0,
+            "submit": 1,
+            "blocked": 0,
+            "wrong": 0,
+            "keyup": 5
+          }
+        },
+        {
+          "case": "entry-country-late",
+          "step": "complete",
+          "normalWindow": true,
+          "stats": {
+            "close": 1,
+            "locale": 0,
+            "submit": 1,
+            "blocked": 0,
+            "wrong": 0,
+            "keyup": 6
+          }
+        },
+        {
+          "case": "entry-handler-late",
+          "step": "complete",
+          "normalWindow": true,
+          "stats": {
+            "close": 1,
+            "locale": 0,
+            "submit": 1,
+            "blocked": 0,
+            "wrong": 0,
+            "keyup": 5
+          }
+        }
+      ],
+      "scope": "Real shipped worker/isolated engine/content and encrypted synthetic vault, normal Linux Chromium with public OCI hosts mapped to loopback TLS; native Oracle page structure/async readiness recreated; no customer authentication or real Oracle network"
+    },
+    "general": {
+      "count": 32,
+      "checks": [
+        "completed local setup has only add-account action and its shortcut",
+        "four-field editor saves leading-zero bypass code without website URL",
+        "bypass reveal is explicit and masked on reload",
+        "user-triggered copy shows confirmation",
+        "custom color and light mode persist independently of credentials",
+        "explicit export encrypts the selected source and remains portable with its vault password",
+        "import conflict preserves account",
+        "explicit import update succeeds",
+        "tenancy search + Enter completes tenancy, domain, credentials, alternative, bypass and console",
+        "normal login starts at official tenancy entry, replaces a remembered tenancy and avoids the console-first session picker",
+        "verified identity metadata is learned without storing a website field",
+        "same reusable admin bypass code succeeds on second login",
+        "custom domain picker, Korean alternate label and styled bypass radio complete",
+        "automatic scripts registered only for exact granted origins",
+        "SMS challenge with bypass link never receives static code",
+        "duplicate screen stops before secret entry",
+        "invalid screen stops before secret entry",
+        "unverified navigation to another identity receives no credentials",
+        "changed target metadata aborts login",
+        "fill-only populates credentials without submitting",
+        "content script cannot read local vault storage",
+        "expired job secrets are removed",
+        "connected team source is editable by default without an application checkbox",
+        "file handle persists and changed team bytes are reread",
+        "invalid team file never falls back to personal credentials",
+        "tenancy search selects matching accounts and handles no results",
+        "account editing updates the selected tenancy",
+        "explicit account deletion removes only selected account",
+        "vault fits desktop, tablet and 390px without horizontal overflow",
+        "appearance is shared between popup and options",
+        "actual 780x580 popup fits approved two-column layout",
+        "extension UI has no JavaScript or CSP console errors"
+      ],
+      "network": "OCI hostnames mapped to loopback-only TLS fixture; no real Oracle traffic",
+      "scope": "Linux Chromium; fixture permissions pregranted; OPFS file handles; real OCI, Windows native launch and Chrome permission dialog unverified"
+    },
+    "normalPrivate": {
+      "count": 18,
+      "checks": [
+        "six circular preset colors change and persist from main UI without opening settings",
+        "customer alias is a basic account field outside advanced settings",
+        "incomplete spreadsheet cells block the entire registration without saving accounts",
+        "empty password cell identifies its row and never shifts the following credentials",
+        "25-row preview preserves order and aliases while masking secrets and omitting them from review",
+        "one confirmation appends all25 accounts atomically and clears pasted credentials afterward",
+        "customer alias search and display persist through reload with legacy name schema",
+        "editing customer alias updates subsequent search without changing authentication target",
+        "duplicate target is rejected and Escape clears the whole unsaved batch",
+        "worker rejects bulk writes when active team source is read-only",
+        "real Chromium private window passes regional domain selection and completes password/bypass in exact initiating private window",
+        "stalled session recovery completes tenancy/password/bypass in the same initiating private window",
+        "normal and private OCI cookie jars stay separate during automatic login",
+        "private login reads shared vault/team handle but does not persist learned identity or last-used browsing metadata",
+        "private job status is excluded from normal-window UI",
+        "closed private origin window fails without opening a replacement normal tab",
+        "bulk dialog fits desktop/tablet/mobile and quick palette fits actual780x580 popup",
+        "25 and300 account lists scroll within popup, retain footer, and reach last account by keyboard"
+      ],
+      "network": "Loopback-only TLS fixtures; real disposable Chromium normal/private windows and cookie jars",
+      "scope": "Linux Chromium; incognito toggle enabled on disposable browser settings; API START uses originating window snapshot; actual Windows/Brave shortcut popup remains unverified"
+    },
+    "races": {
+      "count": 14,
+      "checks": [
+        "MV3 worker termination/restart retains the unlock only in browser session memory",
+        "an old edit base cannot save after lock/reunlock even when its ciphertext revision is unchanged",
+        "a queued START from the previous unlock epoch cannot launch after relock/reunlock",
+        "a queued bulk write from the previous unlock epoch cannot append after relock/reunlock",
+        "a real content-script CLAIM rereads the source and releases no fields after the selected account changes",
+        "actual isolated content scripts cannot directly read either persistent ciphertext storage or RAM key storage",
+        "locking a running login removes selected-job secrets, keys, status and learned identity metadata without resurrection",
+        "a lock during asynchronous input validation prevents the later submit click",
+        "locking while PBKDF2 is pending prevents a late migration commit or key reinstall and preserves the plaintext original",
+        "concurrent encrypted team edits reject a stale revision without overwriting the newer writer",
+        "external team password/key rotation hides stale accounts and requires the new password",
+        "an authenticated-payload failure clears RAM keys and never displays stale or personal fallback credentials",
+        "a known encrypted team binding rejects plaintext downgrade instead of silently offering legacy migration",
+        "adversarial lock and source-change paths have no page errors"
+      ],
+      "scope": "Disposable official Linux Brave, actual Web Crypto/local/session/OPFS/IDB/extension messaging; controlled PBKDF2 scheduling and document controls. No real Oracle requests, device lock, Android hardware, native approvals, OneDrive cloud or customer credentials."
+    }
+  },
+  "linuxCheckTotal": 171,
+  "beforeFix": {
+    "sourceCommit": "efe0abc2c741c1b3afab8e085c7f9ccffc398adc",
+    "countryPromptStallReproduced": true,
+    "report": {
+      "count": 1,
+      "checks": [
+        "previous3.0.2 stalls at the country prompt after a blocked Next click"
+      ],
+      "scenarios": [
+        {
+          "case": "entry-country",
+          "status": "tenancy",
+          "stats": {
+            "close": 0,
+            "locale": 0,
+            "submit": 0,
+            "blocked": 1,
+            "wrong": 0,
+            "keyup": 1,
+            "submitted": []
+          },
+          "baselineStallReproduced": true
+        }
+      ],
+      "scope": "Real shipped worker/isolated engine/content and encrypted synthetic vault, normal Linux Chromium with public OCI hosts mapped to loopback TLS; native Oracle page structure/async readiness recreated; no customer authentication or real Oracle network"
+    }
+  },
+  "samePathProfileUpdate": {
+    "installer_execution": "Actual Linux PowerShell7 transaction; Windows CMD boundary separately checked by Windows CI",
+    "existing_encrypted_personal_and_team_bytes_preserved": true,
+    "existing_independent_cli_file_binding_and_ciphertext_preserved": true,
+    "legacy_theme_inherited_by_team_without_credential_migration": true,
+    "restart_requires_vault_password_and_plaintext_profiles_absent": true,
+    "existing_setup_skipped_and_team_editable_by_default": true,
+    "same_extension_id": true,
+    "accounts_theme_source_and_opfs_handle_preserved": true,
+    "prisma_guide_manager_copy_and_policy_notice": true,
+    "guide_copy_handlers_new_update_modes_and_three_viewports": true,
+    "guide_native_clipboard_changed": false
+  },
+  "publicReadOnlySources": [
+    {
+      "url": "https://www.oracle.com/cloud/sign-in.html",
+      "sha256": "e15c83e4c03b90859ea187c8fd23e8e22643bfe3527b9d7b2cc697e54a274e54"
+    },
+    {
+      "url": "https://www.oracle.com/asset/web/js/redwood-base.js",
+      "sha256": "5ef2d559877ecac10bb0702ed67919a1d3ded1c6f6731279c47aea5f935c345d"
+    }
+  ],
+  "previousPublicFixture": {
+    "version": "3.0.2",
+    "sourceCommit": "efe0abc2c741c1b3afab8e085c7f9ccffc398adc",
+    "windowsPayloadSHA256": "3f3bfb39782a1248ac7ee9a52af6b37503bfb3ba0db48013d4255a1753b73d77",
+    "originalWindowsRun": 46650883757
+  },
+  "runtimeFiles": {
+    "app.js": "7a4e5a48324f7416323ed0ae075aa593b8ef16cb59653eb946935af10671091f",
+    "content.js": "a06c4f1b47c01cb3ba888f2c3956eb6a0a42ef231886775b102fcfb90abb5cf2",
+    "engine.js": "a28eb0d813013eb2b8117dda0e8f3b87bf9a3f578266d5fcb7a98f5e24cb2c14",
+    "fonts/IBMPlexSans-400.ttf": "6dbe082463cf749cfa057d45c3048c90f4df031496498e5b5bdfd0b6babb9d16",
+    "fonts/IBMPlexSans-500.ttf": "6f7a8c4219e021ff7c9131bc5f1f7af97bcd1436a59578d444a8cb92e9791742",
+    "fonts/IBMPlexSans-600.ttf": "5311c66fd6d04ae45671236f7eae667b671c06c1dc7e88d52c206e5fadd0fb21",
+    "fonts/OFL.txt": "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da",
+    "icons/128.png": "b8280370eaf0cdab0517c1c63bea659b9ccd03759e2b6d311de544c30c5eea40",
+    "icons/16.png": "5e4e8747b0d366193ab2cf5b124dbfc010395bcab83af868f5e6e53753e56609",
+    "icons/48.png": "d49e9fcbcc0005172567530a05118f782f5f8f777f24e877011c0b261d1a654d",
+    "launch.css": "f6c21e4fdefb2ead61f55159d7e48de3b6a958a280f38fa5d59fcc5137194c7b",
+    "launch.html": "84f71623aa44609f5fd95c37e94eee4b4f2acbe873d6aee0ef5fb3ceb2de9761",
+    "lib/Lucide-LICENSE.txt": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
+    "lib/appearance.js": "5fb1433e8a4ec920af5fc3a53b1d709f0cba17f247dfe0d04facd76a391970e8",
+    "lib/bulk.js": "3290b27b08aad1868abe0c2a6a5cc0b84d66f4aa96fab646c8e84d6705641bff",
+    "lib/cli-bash.js": "8388fb9776094220ad4408b100d9a735954e95bba5a826e2ddca5fe29b2362d2",
+    "lib/cli-model.js": "71fad04c4ff45f44b5beb8545c36f3e801bb4b2aef1fd80eccddf19cd4fb7347",
+    "lib/cli-runtime.js": "10bd6366e9650222e5a38ad39cd440b415fed95427f901cdc04dcbf8eb1fd29e",
+    "lib/cli-ui.js": "e734ff64ffac7df53f8919092303d7dde66bb3b0ba72831f55df85ee11cbecd8",
+    "lib/db.js": "cbe329f1bc9bd232bee4e2a43cc62f3f08f664f2499f8f2f5efe848a5cc2bd67",
+    "lib/diagnostics.js": "ea0021b9c496e30fab584f611c5bfe667138b668a16ad2d168a314d8ddaa5559",
+    "lib/file-access.js": "4679a983c48db2cb874c14bde1dbd6394d1e76ea9bdf874567b4e57b532d500a",
+    "lib/folder-ui.js": "6a18d2c4a9026e63da35ad8af9939ba6987f0ec9da2545cb6d0cf548230f120d",
+    "lib/folders.js": "1aec0a5a018f7bbd00ff1fc72e9f11090f32953f299302c4fe9d15d744dec206",
+    "lib/grid.js": "b6ffaabcc58b9887c5f0257e3ca4e4161ccbf63ccd10c5e91eddba7466acf804",
+    "lib/icons.js": "ac8597acd9ff6c4746c3a8cc4c25d5e16d29cad873fa9c721652b00be0389fb7",
+    "lib/model.js": "9f637a257d916dbdb4a5f4e8de9a8a8e2c071f07414fabcf02c366ae9fc4836c",
+    "lib/onboarding.js": "8b86d1d5b39aab3ff4445db40e4d9c49ac0ac24eddfee98dedb38fe4882a3aa5",
+    "lib/regions.js": "803b3a9acbbc7040ae881082e3c29aadd236e8bf0564669621df0634104d267c",
+    "lib/sources.js": "90c5c65db038441cb79c4f7b346a26156377a4e89a882464bedd9a05cd39f3c5",
+    "lib/vault-crypto.js": "3f8cc4d68fc175956bf7880cf471c860f5bfd029c531783b5b93dc62780961bd",
+    "lib/vault-payload.js": "3646727b4d92fdca87dc1c20e2d32973cf157eba89dfe862b2105c6f24a9a9af",
+    "lib/vault-session.js": "ae2b6f2f0afb2d85a43d5bee9468e0fdc3a97b5717e01aa49a71dc853a7291df",
+    "lib/windows.js": "1af649b077de70e8d6023d4c3393f42407ea496027a1c0140d0ddcad4741bd1b",
+    "manifest.json": "b68a31950cafe880694b5a821982be0a02388576af6d87130a767c6ef0f1467a",
+    "options.html": "36f0accae2f634de4c249ffc6139581b21b4c64deb73eec788c58d875a67798d",
+    "options.js": "79bad8d26c5a7c2cdc94c71a3cbcbe69f6e47388ba257d3cd98fc792524c055b",
+    "popup.html": "13d0ad61fb20475a045b9850b4bd83fcfae2c5af9087a465801506e02670a8fc",
+    "popup.js": "79bad8d26c5a7c2cdc94c71a3cbcbe69f6e47388ba257d3cd98fc792524c055b",
+    "ui.css": "4d478605f1399cd1a34bc25d3faca6acaf0fc9adec7de093455714969cfd4bd5",
+    "worker.js": "ace2549099d8781af34ed9e22fc1f5ac12a127a7c134d3f07d776851bde33dd1"
+  },
+  "limits": [
+    "Actual customer authentication and user PC browser extension mix not tested",
+    "Public Oracle HTML/scripts read anonymously only to identify native controls; full login tests use loopback TLS and synthetic encrypted vaults",
+    "Native Windows CMD/PowerShell tests are recorded in matching release CI receipt",
+    "Windows/Android physical devices, Prisma policies, cross-PC OneDrive and real Oracle server failures unverified",
+    "Does not clear browser data, disable Shields or dismiss generic consent/security dialogs"
+  ]
+}
