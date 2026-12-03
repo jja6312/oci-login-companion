@@ -1,6 +1,6 @@
-# OCI Companion 3.0.3 — Android Brave Nightly 시험 설치8
+# OCI Companion 3.1.0 — Android Brave Nightly 시험 설치9
 
-브라우저 실험 기능 안내는 2026-11-28 확인 기준입니다. 이번 시험 파일은 PC용 3.0.3과 같은 확장 코드입니다.
+브라우저 실험 기능 안내는 2026-11-28 확인 기준입니다. 이번 시험 파일은 PC용 3.1.0과 같은 확장 코드입니다.
 휴대폰 설치와 실제 OCI 인증은 아직 실기기에서 검증하지 않았습니다.
 일반 Brave와 Windows Install.cmd를 위한 모바일 설치 파일은 아닙니다.
 
@@ -22,9 +22,9 @@ Brave Android Extensions를 Enabled로 바꾸고 Relaunch를 누릅니다.
 ## 2. 확장 파일 설치
 
 시험 배포:
-https://github.com/jja6312/oci-login-companion/releases/tag/android-nightly-v3.0.3-test8
+https://github.com/jja6312/oci-login-companion/releases/tag/android-nightly-v3.1.0-test9
 
-OCI-Companion-3.0.3-Android-Nightly-test8.crx를 Nightly에서 다운로드합니다.
+OCI-Companion-3.1.0-Android-Nightly-test9.crx를 Nightly에서 다운로드합니다.
 이 파일은 APK나 Windows 실행 파일이 아닌 서명된 브라우저 확장입니다.
 
 Nightly 주소창에 brave://extensions 를 입력합니다.
@@ -76,7 +76,7 @@ API가 제공되는지와 OneDrive 문서를 지속적으로 읽고 쓸 수 있�
 ## 검증 범위
 
 CRX3는 Chromium 공식 패키저로 생성하고 별도 OpenSSL로 서명을 검증합니다.
-CRX의 ZIP 본문과 배포 ZIP은 같으며 모든 실행 파일은 PC용 3.0.3의 검토된 바이트와 대조합니다.
+CRX의 ZIP 본문과 배포 ZIP은 같으며 모든 실행 파일은 PC용 3.1.0의 검토된 바이트와 대조합니다.
 고객 계정·개인 금고·서명 개인키는 배포 파일에 포함하지 않습니다.
 PC 금고·설정·설치 경로·정식 Install.cmd 배포를 변경하지 않습니다.
 서명은 배포 파일의 출처와 무결성을 위한 것이며 금고 암호화를 의미하지 않습니다.

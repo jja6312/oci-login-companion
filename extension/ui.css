@@ -54,3 +54,16 @@ dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);bo
 :root[data-wallpaper=true] .cli-detail>[data-cli=content]{background:var(--panel);padding:16px;border-radius:12px}
 :root[data-wallpaper=true] .cli-detail .detail-heading{background:transparent;padding:0}
 .cli-file-gate .primary{gap:12px}.cli-file-gate .primary kbd{color:inherit}
+
+.list-select-all{display:flex;align-items:center;gap:7px;font-size:12px;margin:0;min-width:0}.list-select-all input,.account-check{width:15px;height:15px;min-height:15px;padding:0;flex:0 0 15px;accent-color:var(--accent);cursor:pointer}
+.account-item{display:flex;align-items:center;gap:0;min-width:0;height:31px;padding-left:13px}.account-item .account-row.compact-row{flex:1;min-width:0;width:0;padding-left:9px}.account-item:has(.account-check:checked){background:var(--hover)}
+.account-selection{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:5px 12px;border-bottom:1px solid var(--line);font-size:12px;flex-shrink:0}.account-selection .text-button{min-height:26px;padding:2px 3px;font-size:11px}.account-selection>span{margin-right:auto}
+.folder-heading-row{display:flex;align-items:center}.folder-heading-row .folder-heading{flex:1;min-width:0;width:0}.folder-delete{width:28px;height:28px;min-height:28px;margin-right:7px;color:var(--muted)}.folder-delete svg{width:13px;height:13px}.folder-delete:hover{color:var(--red)}
+.bulk-row-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}.bulk-row-tools>span{font-size:12px;margin-left:auto}.account-grid th input[type=checkbox]{width:15px;min-height:15px;height:15px;padding:0;margin:0 3px 0 0;accent-color:var(--accent)}.account-grid:has(thead input) th:first-child{width:58px}
+.delete-items{margin:8px 24px;padding-left:18px;max-height:180px;overflow:auto;font-size:13px;overflow-wrap:anywhere}#delete-folder-options,#delete-error{margin:12px 24px}#delete-folder-options .checkbox{font-size:13px}#delete-folder-options input{width:16px;min-height:16px;flex:0 0 16px}#delete-dialog{max-height:calc(100vh - 24px);overflow:auto}
+@media(max-width:600px){.options #account-workspace .list-caption{display:flex;padding:0 14px 5px}.quick-theme>#theme-context{display:none}.quickbar{gap:6px;padding-left:10px;padding-right:10px}.quickbar>.text-button{font-size:11px;gap:3px}.quickbar>.text-button svg{display:none}.quick-theme .swatches{gap:4px}.quick-theme .swatch{width:20px;height:20px}.quick-theme{margin-left:auto;gap:0}}
+
+.account-grid tbody th{top:auto}.editing-grid thead th:first-child{left:0;z-index:5}.editing-grid thead th:nth-child(2){left:58px;z-index:4;width:180px}.editing-grid tbody th{position:sticky;left:0;z-index:3;background:var(--panel)}.editing-grid td[data-c="0"]{position:sticky;left:58px;z-index:2;background:var(--panel)}.editing-grid td[data-c="0"][aria-selected=true]{background:var(--hover)}
+
+#bulk-edit-scope{max-width:100%;overflow-wrap:anywhere}
+@media(max-width:600px){.account-grid.editing-grid:has(thead input) th:first-child{width:48px}.editing-grid thead th:nth-child(2){left:48px;width:120px}.editing-grid td[data-c="0"]{left:48px}}
