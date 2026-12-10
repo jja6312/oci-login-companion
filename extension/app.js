@@ -83,12 +83,12 @@ function activity(e){if(!e.isTrusted||vaultBusy||Date.now()-lastActivity<10000)r
 for(const type of ['pointerdown','keydown','wheel'])document.addEventListener(type,activity,{capture:true,passive:true});
 async function restoreTeamAccess(mode='read',entry=accessEntry){
  if(!entry?.handle||accessBusy)return false;
- accessBusy=true;$('restore-team').disabled=true;$('restore-team').textContent='접근 확인 중…';
+ accessBusy=true;appearanceControls();$('restore-team').disabled=true;$('restore-team').textContent='접근 확인 중…';
  try{
   const granted=await requestFileAccess(entry.handle,mode);
   const current=await handleEntryGet();if(current.key!==entry.key)return false;
   return granted;
- }finally{accessBusy=false;$('restore-team').disabled=false;$('restore-team').textContent='팀 파일 열기';}
+ }finally{accessBusy=false;appearanceControls();$('restore-team').disabled=false;$('restore-team').textContent='팀 파일 열기';}
 }
 async function ensureEditable(){
  if(sourceSwitching)return false;
@@ -126,6 +126,7 @@ async function load({requestOnOpen=false}={}){
  }finally{sourceReading--;}
 }
 function render(){
+  appearanceControls();
   const listFocus=document.activeElement?.dataset?.checkId;
   const q=$('search').value.trim().toLocaleLowerCase();
   filtered=profiles.filter(p=>[p.tenancy,p.name,p.username].some(v=>v.toLocaleLowerCase().includes(q))).sort((a,b)=>{
@@ -187,6 +188,7 @@ function focusAfterSourceChange(){
  else if(sourceError?.code==='TEAM_PERMISSION')$('restore-team').focus({preventScroll:true});
 }
 async function switchSource(mode){
+ if(workspaceSwitching||vaultBusy||sourceSwitching||accessBusy||launching||document.querySelector('dialog[open]'))return;
  if(workspaceMode==='cli')await showWorkspace('accounts');
  if(vaultBusy||sourceSwitching||accessBusy||launching||document.querySelector('dialog[open]')||!sourceSettings)return;
  if(mode==='file'&&(!accessEntry?.handle||sourceSettings.fileKind==='native')){
@@ -194,7 +196,7 @@ async function switchSource(mode){
  }
  sourceSwitching=true;appearanceControls();renderJob();$('add').disabled=true;$('source').disabled=true;$('refresh').disabled=true;resetSecrets();
  try{
-  // Invoke native consent within the original Alt+2 gesture. An existing grant
+  // Invoke native consent within the original click or shortcut. An existing grant
   // resolves without a prompt; the browser/user still controls new approval.
   const access=mode==='file'?restoreTeamAccess('readwrite',accessEntry):null;
   if(access)await access;
@@ -300,7 +302,11 @@ async function openSettings(tab='appearance'){
 }
 $('settings').onclick=guard(()=>openSettings());$('source').onclick=guard(()=>openSettings('storage'));$('close-settings').onclick=()=>$('settings-dialog').close();for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>setSettingsTab(b.dataset.tab);
 $('settings-dialog').addEventListener('close',()=>{pending=null;pendingBase=null;draftHandle=null;importText=null;backgroundGeneration++;backgroundBusy=false;$('background-file').value='';$('background-error').textContent='';syncAppearance();$('import-password').value='';$('vault-password-form').reset();$('allow-updates').checked=false;$('import-file').value='';$('import-confirm').disabled=true;$('import-recheck').disabled=true;$('import-preview').textContent='';$('export-ack').checked=false;$('export').disabled=true;});
-function appearanceControls(){const busy=workspaceSwitching||sourceSwitching;$('settings').disabled=busy;$('accounts-tab').disabled=busy;$('cli-tab').disabled=busy;for(const b of document.querySelectorAll('.swatch'))b.disabled=busy;}
+function appearanceControls(){
+ const busy=workspaceSwitching||sourceSwitching||accessBusy;$('settings').disabled=busy;
+ for(const [id,active] of [['accounts-tab',workspaceMode==='accounts'&&sourceSettings?.mode!=='file'],['team-tab',workspaceMode==='accounts'&&sourceSettings?.mode==='file'],['cli-tab',workspaceMode==='cli']]){const b=$(id);b.disabled=busy;b.setAttribute('aria-pressed',String(active));}
+ for(const b of document.querySelectorAll('.swatch'))b.disabled=busy;
+}
 async function useAppearance(scope){const read=++themeRefreshId;themeScope=appearanceScope(scope);const next=await appearanceGet(themeScope);if(read!==themeRefreshId||themeScope!==appearanceScope(scope))return;appearance=next;syncAppearance();}
 function syncAppearance(){
  appearanceControls();applyAppearance(appearance);$('appearance-target').textContent=themeScope==='cli'?'CLI 테마':themeScope==='file'?'팀 파일 테마':'개인 저장소 테마';$('theme-context').textContent=themeScope==='cli'?'CLI 테마':themeScope==='file'?'팀 테마':'개인 테마';$('theme-mode').value=appearance.mode;$('theme-accent').value=appearance.accent;$('accent-value').textContent=appearance.accent.toUpperCase();
@@ -439,7 +445,7 @@ window.addEventListener('pagehide',scrubSensitive);
 $('cli-workspace').addEventListener('cliscrub',()=>{if(workspaceMode==='cli')$('search').value='';});
 const cli=new CliWorkspace($('cli-workspace'),{notify:(text,error)=>error?message(text,true):toast(text)});
 async function showWorkspace(mode){
- if(document.querySelector('dialog[open]')||vaultBusy||sourceSwitching)return;
+ if(document.querySelector('dialog[open]')||vaultBusy||sourceSwitching||workspaceSwitching||accessBusy||launching)return;
  if(mode==='cli'&&workspaceMode==='cli'&&cli.active){$('search').focus({preventScroll:true});return;}
  const transition=++workspaceTransition;workspaceSwitching=true;appearanceControls();loadVersion++;themeRefreshId++;workspaceMode=mode;document.documentElement.dataset.workspace=mode;
  $('account-workspace').hidden=mode==='cli';$('cli-workspace').hidden=mode!=='cli';$('accounts-tab').setAttribute('aria-pressed',String(mode==='accounts'));$('cli-tab').setAttribute('aria-pressed',String(mode==='cli'));$('bulk-open').hidden=mode==='cli';$('bulk-edit-open').hidden=mode==='cli';checkedAccounts.clear();checkedRevision=null;updateSelection();$('cli-new-macro').hidden=mode!=='cli';$('search').value='';$('search').placeholder=mode==='cli'?'명령 · 매크로 검색…':'테넌시 · 고객사명 검색…';$('search').setAttribute('aria-label',mode==='cli'?'명령 또는 매크로 검색':'테넌시 또는 고객사명 검색');$('add').setAttribute('aria-label',mode==='cli'?'명령 추가':'계정 추가');
@@ -450,6 +456,6 @@ async function showWorkspace(mode){
  finally{if(transition===workspaceTransition){workspaceSwitching=false;appearanceControls();}}
 }
 $('cli-manage-file').onclick=()=>{$('settings-dialog').close();cli.fileDialog();};
-$('accounts-tab').onclick=()=>showWorkspace('accounts');$('cli-tab').onclick=()=>showWorkspace('cli');$('cli-new-macro').onclick=()=>cli.editMacro();
+$('accounts-tab').onclick=guard(()=>switchSource('local'));$('team-tab').onclick=guard(()=>switchSource('file'));$('cli-tab').onclick=()=>showWorkspace('cli');$('cli-new-macro').onclick=()=>cli.editMacro();
 document.addEventListener('keydown',e=>{if(e.isComposing||e.repeat||e.ctrlKey||e.metaKey||e.shiftKey||!e.altKey)return;if(e.code==='Digit3'&&$('setup-dialog').open&&!setupBusy&&!$('setup-choose').hidden){e.preventDefault();$('setup-cli').click();return;}if(document.querySelector('dialog[open]'))return;if(e.code==='Digit3'){e.preventDefault();showWorkspace('cli');}else if(workspaceMode==='cli'&&e.code==='KeyC'){e.preventDefault();cli.copy();}else if(workspaceMode==='cli'&&e.code==='KeyN'){e.preventDefault();cli.editCommand();}},true);
 const startup=await chrome.storage.local.get('uiWorkspace');if(startup.uiWorkspace==='cli')await showWorkspace('cli');else{await load({requestOnOpen:true});focusAfterSourceChange();}await syncSetup();

@@ -67,3 +67,6 @@ dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);bo
 
 #bulk-edit-scope{max-width:100%;overflow-wrap:anywhere}
 @media(max-width:600px){.account-grid.editing-grid:has(thead input) th:first-child{width:48px}.editing-grid thead th:nth-child(2){left:48px;width:120px}.editing-grid td[data-c="0"]{left:48px}}
+
+/* Keep source selection visible without relying on keyboard shortcuts. */
+@media(max-width:640px){.quickbar{flex-wrap:wrap;flex-basis:auto;padding-top:5px;padding-bottom:5px}.workspace-tabs,.quick-theme{flex-shrink:0}}

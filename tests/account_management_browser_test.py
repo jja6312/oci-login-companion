@@ -1,7 +1,7 @@
 """Real encrypted account CRUD/grid selection in disposable Linux Brave. Synthetic data only."""
 import asyncio,json,os,pathlib,shutil,tempfile
 from playwright.async_api import async_playwright,expect
-R=pathlib.Path(__file__).resolve().parents[1];W=R/'work/v3.1.0/account-management';B='/home/codex/workspaces/oci-login-companion/work/v1.3.1/brave/brave'
+R=pathlib.Path(__file__).resolve().parents[1];W=R/'work'/os.environ.get('OCI_TEST_RELEASE','v3.1.1/account-management');B='/home/codex/workspaces/oci-login-companion/work/v1.3.1/brave/brave'
 PASSWORD='synthetic management vault passphrase';checks=[]
 P={'id':'a','tenancy':'alpha','name':'가상 운영 A','identityDomain':'Default','username':'u@example.invalid','password':'  fixture password  ','bypassCode':'000123','selectors':{'password':'#custom-password'},'identityOrigins':['https://idcs-example.identity.oraclecloud.com'],'folderId':'ops'}
 CONFIG={'schemaVersion':2,'folders':[{'id':'ops','name':'운영','defaults':{'identityDomain':'OracleIdentityCloudService'}},{'id':'dev','name':'개발','defaults':{}},{'id':'empty','name':'빈 폴더','defaults':{}}],'profiles':[P,{**P,'id':'b','tenancy':'beta','name':'가상 운영 B'},{**P,'id':'c','tenancy':'gamma','name':'가상 개발','folderId':'dev'},{**P,'id':'d','tenancy':'delta','name':'가상 미분류','folderId':None}]}
