@@ -1,6 +1,6 @@
 /* Shared with fixture tests. Runs only in Chrome's isolated content-script world. */
 (() => {
-  if (globalThis.OCILoginEngine?.version==='3.0.3') return;
+  if (globalThis.OCILoginEngine?.version==='3.1.2') return;
   const rendered=e=>e && !e.hidden && e.getClientRects().length>0 && getComputedStyle(e).visibility!=='hidden' && getComputedStyle(e).display!=='none';
   const visible=e=>rendered(e)&&!e.disabled&&e.getAttribute('aria-disabled')!=='true';
   const text=e=>(e.innerText||e.value||e.getAttribute('aria-label')||'').trim().replace(/\s+/g,' ');
@@ -20,10 +20,14 @@
   function prepare(ctx,canContinue=()=>true){
     if(!accountEntry(ctx)||ctx.mode!=='login')return false;
     const prompt=countryPrompt();if(!prompt)return false;
-    const attempt=countryAttempts.get(prompt.root)||{count:0,next:0};
+    const attempt=countryAttempts.get(prompt.root)||{count:0,next:0,started:Date.now()};
+    countryAttempts.set(prompt.root,attempt);
+    // ACS is an optional country widget, not part of Oracle's native Next
+    // validation. An absent/blocked close handler must not hold login forever.
+    if(Date.now()-attempt.started>=3500)return false;
     if(prompt.button&&attempt.count<5&&Date.now()>=attempt.next){
       if(!canContinue())throw new Error('vault locked');
-      countryAttempts.set(prompt.root,{count:attempt.count+1,next:Date.now()+700});prompt.button.click();
+      countryAttempts.set(prompt.root,{...attempt,count:attempt.count+1,next:Date.now()+700});prompt.button.click();
     }
     return true; // Let Oracle's native handler/close transition settle first.
   }
@@ -147,7 +151,15 @@
     const error=all('[role="alert"],.oj-message-error,.idcs-error-message,.opcSignInErrorContainer,.opcRedirectUriInvalidError').some(e=>/invalid|incorrect|expired|too many|locked|didn.t work|잘못|틀렸|만료|잠겼|실패|유효하지/i.test(text(e)));
     if(error)return {error:true};
     if(ctx.domainOnly)return regionalDomainPlan(ctx);
-    if(ctx.broker){const session=sessionPlan(ctx);if(session)return session;}
+    if(ctx.broker){
+      const session=sessionPlan(ctx);if(session)return session;
+      // A normal-window session picker can return to changeTenant after the
+      // public entry already verified tenancy. This is still routing, even
+      // though the same broker is also capable of native identity sign-in.
+      if(!ctx.identity||location.pathname==='/v2/ui/changeTenant'){
+        const tenancy=field('tenancy',ctx);if(tenancy)return {stage:'tenancy',input:tenancy,submit:submit('tenancy',ctx,tenancy)};
+      }
+    }
     if(!ctx.identity) {
       const tenancy=field('tenancy',ctx);
       if(tenancy)return {stage:'tenancy',input:tenancy,submit:submit('tenancy',ctx,tenancy)};
@@ -215,5 +227,5 @@
       active();action.click();
     }
   }
-  globalThis.OCILoginEngine={version:'3.0.3',prepare,describe,execute,visible};
+  globalThis.OCILoginEngine={version:'3.1.2',prepare,describe,execute,visible};
 })();

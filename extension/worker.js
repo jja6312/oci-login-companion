@@ -1,4 +1,4 @@
-import {normalizeProfile,patternsFor,CONSOLE_ORIGIN,bindingKey,canLearnIdentity,isAutoIdentityOrigin,isBrokerOrigin,routingKind,isOAuthBridge,BROKER_ORIGIN,canEnterBroker,ENTRY_ORIGIN,ENTRY_PATH,ENTRY_PATTERN,canEnterEntry,sessionRecoveryURL,LOGIN_ENTRY_URL} from './lib/model.js';
+import {normalizeProfile,patternsFor,CONSOLE_ORIGIN,bindingKey,canLearnIdentity,isAutoIdentityOrigin,isBrokerOrigin,routingKind,isOAuthBridge,BROKER_ORIGIN,canEnterBroker,ENTRY_ORIGIN,ENTRY_PATH,ENTRY_PATTERN,canEnterEntry,sessionRecoveryURL,canReenterTenancy,LOGIN_ENTRY_URL} from './lib/model.js';
 import {readSource,readList,writeList,sourceRef,digest} from './lib/sources.js';
 import {appendBulkProfiles} from './lib/bulk.js';
 import {validateLaunchWindow} from './lib/windows.js';
@@ -180,7 +180,10 @@ async function handle(m,s){
       const fresh=await readList(j.source.target),p=fresh.profiles.find(p=>p.id===j.profile.id);
       if(!p||fresh.vaultId!==j.vaultId||fresh.sessionEpoch!==j.sessionEpoch||fresh.target!==j.source.target||(fresh.connection??null)!==(j.source.connection??null)||await digest(new TextEncoder().encode(JSON.stringify(normalizeProfile(p))))!==j.sourceFingerprint)throw new Error('source changed');
     }catch{await finish(id,'금고나 계정이 변경되어 로그인을 중지했습니다. 다시 선택해 주세요.','stopped','vault-changed');return {ok:false};}
-    if(!stages.includes(m.stage)||j.claims[m.stage]||(['sessionPick','newLogin'].includes(m.stage)&&!broker)||(['credentials','username','alternative','bypassChoice','bypass'].includes(m.stage)&&!identity))return {ok:false};
+    const reentry=m.stage==='tenancy'&&j.claims.tenancy&&canReenterTenancy(j,await chrome.webNavigation.getFrame({tabId:id,frameId:0}).catch(()=>null));
+    if(!stages.includes(m.stage)||(j.claims[m.stage]&&!reentry)||(['sessionPick','newLogin'].includes(m.stage)&&!broker)||(['credentials','username','alternative','bypassChoice','bypass'].includes(m.stage)&&!identity))return {ok:false};
+    if(reentry)j.tenancyReentered=true;
+    if(m.stage==='tenancy')j.tenancyClaim={origin,documentId:s.documentId};
     j.claims[m.stage]=true;trace(j,'claim',{stage:m.stage});await putJob(id,j);
     const fields={tenancy:{value:j.profile.tenancy},domain:{value:j.profile.identityDomain},credentials:{username:j.profile.username,password:j.profile.password},username:{value:j.profile.username},bypass:{value:j.profile.bypassCode}};
     await status(id,stageText[m.stage]+' 중',m.stage);return {ok:true,fields:fields[m.stage]||{}};

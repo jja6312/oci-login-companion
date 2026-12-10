@@ -10,10 +10,20 @@ export const ENTRY_PATH='/cloud/sign-in.html';
 export const LOGIN_ENTRY_URL=ENTRY_ORIGIN+ENTRY_PATH;
 export const ENTRY_PATTERN=ENTRY_ORIGIN+ENTRY_PATH+'*';
 export const BROKER_ORIGIN = 'https://login.oci.oraclecloud.com';
+function enteredAtAccountPage(job){return job?.tenancyVerified===true&&job.claims?.tenancy===true&&job.applied?.tenancy===true&&job.tenancyClaim?.origin===ENTRY_ORIGIN&&typeof job.tenancyClaim.documentId==='string'&&!!job.tenancyClaim.documentId;}
+// The public account-entry step may precede a normal-window session picker.
+// Only its selected tenancy may be re-entered, once, on Oracle's new-login UI.
+export function canReenterTenancy(job,frame){
+  if(!enteredAtAccountPage(job)||job.mode!=='login'||job.activeOrigin!==BROKER_ORIGIN||job.tenancyReentered||job.activeIdentity||!(job.applied.newLogin||job.sessionRecoveryAttempted)||!job.documentId||frame?.documentId!==job.documentId||frame.documentId===job.tenancyClaim.documentId||frame.errorOccurred)return false;
+  if([...Object.keys(job.claims||{}),...Object.keys(job.applied||{})].some(s=>!['tenancy','newLogin'].includes(s)))return false;
+  try{const u=new URL(frame.url);return u.origin===BROKER_ORIGIN&&u.pathname==='/v2/ui/changeTenant'&&!u.username&&!u.password&&!u.port;}catch{return false;}
+}
 // A stalled session picker can always return to Oracle's own account-entry
 // route. Keep the original OAuth request intact and never infer a tenancy here.
 export function sessionRecoveryURL(job,frame) {
-  if(!job||job.mode!=='login'||job.activeOrigin!==BROKER_ORIGIN||job.sessionRecoveryAttempted||!job.documentId||frame?.documentId!==job.documentId||frame.errorOccurred||Object.keys(job.claims||{}).length||Object.keys(job.applied||{}).length)return null;
+  if(!job||job.mode!=='login'||job.activeOrigin!==BROKER_ORIGIN||job.sessionRecoveryAttempted||!job.documentId||frame?.documentId!==job.documentId||frame.errorOccurred)return null;
+  const used=[...Object.keys(job.claims||{}),...Object.keys(job.applied||{})];
+  if(used.length&&!(enteredAtAccountPage(job)&&job.tenancyClaim.documentId!==frame.documentId&&!job.activeIdentity&&used.every(s=>s==='tenancy')))return null;
   try {
     const u=new URL(frame.url);
     if(u.origin!==BROKER_ORIGIN||u.pathname!=='/v2/ui/sessionPicker'||u.username||u.password||u.port)return null;

@@ -1,0 +1,418 @@
+{
+  "version": "3.1.2",
+  "installerRevision": 28,
+  "node": {
+    "total": 106,
+    "passedOnLinux": 106,
+    "realBashMockOciTests": 4,
+    "windowsBashTestsSkipped": 4
+  },
+  "browser": {
+    "firstEntry": {
+      "count": 3,
+      "checks": [
+        "entry-country-inert fills the first field immediately and completes one native Next without changing country, cookies or remembered storage",
+        "entry-country-missing-close fills the first field immediately and completes one native Next without changing country, cookies or remembered storage",
+        "locking during bounded country handling cancels the pending Next and removes all job secrets"
+      ],
+      "scenarios": [
+        {
+          "case": "entry-country-inert",
+          "normalWindow": true,
+          "inputFilledBeforeCountryRetryDeadline": true,
+          "submit": 1,
+          "countrySelection": 0
+        },
+        {
+          "case": "entry-country-missing-close",
+          "normalWindow": true,
+          "inputFilledBeforeCountryRetryDeadline": true,
+          "submit": 1,
+          "countrySelection": 0
+        }
+      ],
+      "scope": "Actual shipped extension and encrypted synthetic vault in normal Linux browser; official hosts mapped to loopback TLS; country close handlers intentionally absent, native-style Next independent of ACS. No customer login or user-PC root-cause confirmation."
+    },
+    "warmSession": {
+      "count": 4,
+      "checks": [
+        "normal post-entry new continues through one verified tenancy re-entry and exactly one credential/bypass flow",
+        "normal post-entry recovery continues through one verified tenancy re-entry and exactly one credential/bypass flow",
+        "normal post-entry matching session uses only the exact account and releases no login secrets",
+        "normal post-entry ambiguous sessions stop without choosing a customer or releasing credentials"
+      ],
+      "scenarios": [
+        {
+          "case": "new",
+          "status": "complete",
+          "applied": [
+            "newLogin",
+            "tenancy",
+            "domain",
+            "credentials",
+            "alternative",
+            "bypassChoice",
+            "bypass"
+          ],
+          "normalWindow": true
+        },
+        {
+          "case": "recovery",
+          "status": "complete",
+          "applied": [
+            "tenancy",
+            "domain",
+            "credentials",
+            "alternative",
+            "bypassChoice",
+            "bypass"
+          ],
+          "normalWindow": true
+        },
+        {
+          "case": "match",
+          "status": "complete",
+          "applied": [
+            "sessionPick",
+            "tenancy"
+          ],
+          "normalWindow": true
+        },
+        {
+          "case": "ambiguous",
+          "status": "stopped",
+          "applied": [
+            "tenancy"
+          ],
+          "normalWindow": true
+        }
+      ],
+      "scope": "Actual shipped worker/content and encrypted synthetic vault in normal Linux browser. Selected tenancy entered first, then synthetic existing-session cards; Oracle hosts mapped to loopback TLS. No real customers/cookies or authentication."
+    },
+    "countryEntry": {
+      "count": 16,
+      "checks": [
+        "entry-country completes tenancy/domain/password/bypass with one correct Next and no locale change",
+        "entry-init-late completes tenancy/domain/password/bypass with one correct Next and no locale change",
+        "entry-country-init completes tenancy/domain/password/bypass with one correct Next and no locale change",
+        "entry-remembered completes tenancy/domain/password/bypass with one correct Next and no locale change",
+        "entry-no-popup completes tenancy/domain/password/bypass with one correct Next and no locale change",
+        "entry-country-late completes tenancy/domain/password/bypass with one correct Next and no locale change",
+        "entry-handler-late completes tenancy/domain/password/bypass with one correct Next and no locale change",
+        "ambiguous country close buttons stop before tenancy submission",
+        "unrelated consent dialog is never dismissed and no credentials are submitted",
+        "fill-only cannot trigger country dismissal",
+        "identity cannot trigger country dismissal",
+        "broker cannot trigger country dismissal",
+        "non-entry context cannot trigger country dismissal",
+        "even a forged entry context cannot dismiss dialogs on a console origin",
+        "original cookies and remembered localStorage survive every country-dismissal flow",
+        "locking the vault during entry initialization cancels the pending submit and removes the login job"
+      ],
+      "scenarios": [
+        {
+          "case": "entry-country",
+          "step": "complete",
+          "normalWindow": true,
+          "stats": {
+            "close": 1,
+            "locale": 0,
+            "submit": 1,
+            "blocked": 0,
+            "wrong": 0,
+            "keyup": 5
+          }
+        },
+        {
+          "case": "entry-init-late",
+          "step": "complete",
+          "normalWindow": true,
+          "stats": {
+            "close": 0,
+            "locale": 0,
+            "submit": 1,
+            "blocked": 0,
+            "wrong": 0,
+            "keyup": 16
+          }
+        },
+        {
+          "case": "entry-country-init",
+          "step": "complete",
+          "normalWindow": true,
+          "stats": {
+            "close": 1,
+            "locale": 0,
+            "submit": 1,
+            "blocked": 0,
+            "wrong": 0,
+            "keyup": 16
+          }
+        },
+        {
+          "case": "entry-remembered",
+          "step": "complete",
+          "normalWindow": true,
+          "stats": {
+            "close": 0,
+            "locale": 0,
+            "submit": 1,
+            "blocked": 0,
+            "wrong": 0,
+            "keyup": 5
+          }
+        },
+        {
+          "case": "entry-no-popup",
+          "step": "complete",
+          "normalWindow": true,
+          "stats": {
+            "close": 0,
+            "locale": 0,
+            "submit": 1,
+            "blocked": 0,
+            "wrong": 0,
+            "keyup": 5
+          }
+        },
+        {
+          "case": "entry-country-late",
+          "step": "complete",
+          "normalWindow": true,
+          "stats": {
+            "close": 1,
+            "locale": 0,
+            "submit": 1,
+            "blocked": 0,
+            "wrong": 0,
+            "keyup": 6
+          }
+        },
+        {
+          "case": "entry-handler-late",
+          "step": "complete",
+          "normalWindow": true,
+          "stats": {
+            "close": 1,
+            "locale": 0,
+            "submit": 1,
+            "blocked": 0,
+            "wrong": 0,
+            "keyup": 5
+          }
+        }
+      ],
+      "scope": "Real shipped worker/isolated engine/content and encrypted synthetic vault, normal Linux Chromium with public OCI hosts mapped to loopback TLS; native Oracle page structure/async readiness recreated; no customer authentication or real Oracle network"
+    },
+    "session": {
+      "count": 14,
+      "checks": [
+        "real Oracle session-card DOM selects only exact tenancy, case-sensitive username and domain; no new credentials",
+        "session-none continues through actual broker tenancy/domain, credentials, bypass and console",
+        "session-entry continues through actual broker tenancy/domain, credentials, bypass and console",
+        "session-native continues through actual broker tenancy/domain, credentials, bypass and console",
+        "session-expired continues through actual broker tenancy/domain, credentials, bypass and console",
+        "session-ambiguous stops without choosing a different account",
+        "session-no-control stops without choosing a different account",
+        "session-recovery-layout automatically recovers the broker/no-applied-step state through tenancy, credentials and bypass",
+        "session-recovery-pending-injection automatically recovers the broker/no-applied-step state through tenancy, credentials and bypass",
+        "session-recovery-no-driver automatically recovers the broker/no-applied-step state through tenancy, credentials and bypass",
+        "session recovery respects cancellation before the alarm",
+        "session recovery respects manual navigation away from the tracked document",
+        "unverified session broker is denied password and bypass claims",
+        "changed session metadata is rechecked before any click"
+      ],
+      "network": "Loopback-only TLS fixtures; Oracle public script used only to identify DOM selectors; zero customer session data in tests",
+      "scope": "Linux Chromium shipped worker/content/engine; actual user logged-in session not controlled"
+    },
+    "general": {
+      "count": 32,
+      "checks": [
+        "completed local setup has only add-account action and its shortcut",
+        "four-field editor saves leading-zero bypass code without website URL",
+        "bypass reveal is explicit and masked on reload",
+        "user-triggered copy shows confirmation",
+        "custom color and light mode persist independently of credentials",
+        "explicit export encrypts the selected source and remains portable with its vault password",
+        "import conflict preserves account",
+        "explicit import update succeeds",
+        "tenancy search + Enter completes tenancy, domain, credentials, alternative, bypass and console",
+        "normal login starts at official tenancy entry, replaces a remembered tenancy and avoids the console-first session picker",
+        "verified identity metadata is learned without storing a website field",
+        "same reusable admin bypass code succeeds on second login",
+        "custom domain picker, Korean alternate label and styled bypass radio complete",
+        "automatic scripts registered only for exact granted origins",
+        "SMS challenge with bypass link never receives static code",
+        "duplicate screen stops before secret entry",
+        "invalid screen stops before secret entry",
+        "unverified navigation to another identity receives no credentials",
+        "changed target metadata aborts login",
+        "fill-only populates credentials without submitting",
+        "content script cannot read local vault storage",
+        "expired job secrets are removed",
+        "connected team source is editable by default without an application checkbox",
+        "file handle persists and changed team bytes are reread",
+        "invalid team file never falls back to personal credentials",
+        "tenancy search selects matching accounts and handles no results",
+        "account editing updates the selected tenancy",
+        "explicit account deletion removes only selected account",
+        "vault fits desktop, tablet and 390px without horizontal overflow",
+        "appearance is shared between popup and options",
+        "actual 780x580 popup fits approved two-column layout",
+        "extension UI has no JavaScript or CSP console errors"
+      ],
+      "network": "OCI hostnames mapped to loopback-only TLS fixture; no real Oracle traffic",
+      "scope": "Linux Chromium; fixture permissions pregranted; OPFS file handles; real OCI, Windows native launch and Chrome permission dialog unverified"
+    },
+    "privacy": {
+      "count": 7,
+      "checks": [
+        "normal window fills tenancy through an inert country widget and completes password/bypass in the original regular window",
+        "the same regular browser completes a second login through existing sessions and verified tenancy re-entry",
+        "real private window also completes tenancy/password/bypass in its exact originating window",
+        "actual regular and private OCI cookie jars remain separate",
+        "private login leaves session identity bindings and last-used metadata unchanged",
+        "normal-window status does not expose private login activity",
+        "an absent private origin-window ID is rejected without opening a replacement tab or window"
+      ],
+      "physicalWindowCloseVerified": false,
+      "scope": "Real normal/private official Linux browser windows, native incognito setting in disposable profile, real WebCrypto/OPFS and cookie jars; OCI hosts mapped only to loopback TLS synthetic pages. No physical user PC or customer login."
+    },
+    "races": {
+      "count": 14,
+      "checks": [
+        "MV3 worker termination/restart retains the unlock only in browser session memory",
+        "an old edit base cannot save after lock/reunlock even when its ciphertext revision is unchanged",
+        "a queued START from the previous unlock epoch cannot launch after relock/reunlock",
+        "a queued bulk write from the previous unlock epoch cannot append after relock/reunlock",
+        "a real content-script CLAIM rereads the source and releases no fields after the selected account changes",
+        "actual isolated content scripts cannot directly read either persistent ciphertext storage or RAM key storage",
+        "locking a running login removes selected-job secrets, keys, status and learned identity metadata without resurrection",
+        "a lock during asynchronous input validation prevents the later submit click",
+        "locking while PBKDF2 is pending prevents a late migration commit or key reinstall and preserves the plaintext original",
+        "concurrent encrypted team edits reject a stale revision without overwriting the newer writer",
+        "external team password/key rotation hides stale accounts and requires the new password",
+        "an authenticated-payload failure clears RAM keys and never displays stale or personal fallback credentials",
+        "a known encrypted team binding rejects plaintext downgrade instead of silently offering legacy migration",
+        "adversarial lock and source-change paths have no page errors"
+      ],
+      "scope": "Disposable official Linux Brave, actual Web Crypto/local/session/OPFS/IDB/extension messaging; controlled PBKDF2 scheduling and document controls. No real Oracle requests, device lock, Android hardware, native approvals, OneDrive cloud or customer credentials."
+    }
+  },
+  "linuxCheckTotal": 196,
+  "previousPublic311Reproductions": {
+    "firstEntry": {
+      "count": 2,
+      "checks": [
+        "entry-country-inert reproduces first-field stall in3.1.1 while the optional country widget has no working close handler",
+        "entry-country-missing-close reproduces first-field stall in3.1.1 while the optional country widget has no working close handler"
+      ],
+      "scenarios": [
+        {
+          "case": "entry-country-inert",
+          "selectedTenancyNotEntered": true,
+          "noStageClaimed": true
+        },
+        {
+          "case": "entry-country-missing-close",
+          "selectedTenancyNotEntered": true,
+          "noStageClaimed": true
+        }
+      ],
+      "scope": "Actual shipped extension and encrypted synthetic vault in normal Linux browser; official hosts mapped to loopback TLS; country close handlers intentionally absent, native-style Next independent of ACS. No customer login or user-PC root-cause confirmation."
+    },
+    "warmSession": {
+      "count": 2,
+      "checks": [
+        "public3.1.1 stalls at /v2/ui/changeTenant because entry already consumed the tenancy step",
+        "public3.1.1 stalls at /v2/ui/sessionPicker because entry already consumed the tenancy step"
+      ],
+      "scenarios": [
+        {
+          "case": "new",
+          "stalledAfterInitialTenancy": true,
+          "secretClaims": false
+        },
+        {
+          "case": "recovery",
+          "stalledAfterInitialTenancy": true,
+          "secretClaims": false
+        }
+      ],
+      "scope": "Actual shipped worker/content and encrypted synthetic vault in normal Linux browser. Selected tenancy entered first, then synthetic existing-session cards; Oracle hosts mapped to loopback TLS. No real customers/cookies or authentication."
+    }
+  },
+  "samePathProfileUpdate": {
+    "installer_execution": "Actual Linux PowerShell7 transaction; Windows CMD boundary separately checked by Windows CI",
+    "existing_encrypted_personal_and_team_bytes_preserved": true,
+    "existing_independent_cli_file_binding_and_ciphertext_preserved": true,
+    "legacy_theme_inherited_by_team_without_credential_migration": true,
+    "restart_requires_vault_password_and_plaintext_profiles_absent": true,
+    "existing_setup_skipped_and_team_editable_by_default": true,
+    "same_extension_id": true,
+    "accounts_theme_source_and_opfs_handle_preserved": true,
+    "prisma_guide_manager_copy_and_policy_notice": true,
+    "guide_copy_handlers_new_update_modes_and_three_viewports": true,
+    "guide_native_clipboard_changed": false
+  },
+  "publicSource": {
+    "url": "https://www.oracle.com/cloud/sign-in.html",
+    "readDate": "2026-12-10",
+    "sha256": "e58b4e19c7222b939cf90b426ea300f7485569aaa62411f35bf11523ee1e9ec8",
+    "anonymousPublicReadOnly": true,
+    "nativeNextIndependentOfACSVisibility": true,
+    "vendorOriginalsDistributed": false
+  },
+  "runtimeFiles": {
+    "app.js": "c920959abaf0294cb1abdf7b77ea3b9c37f1e95c7427f4bbd0b7784f063d05e6",
+    "content.js": "d66a2fbada3ec2662381979fbc8d79a0880dd800a5e832cf80df15d20bc117a0",
+    "engine.js": "cbbda20855e33c0a58579e61942109d24ea7d6f449401d47b8f9e18316d5e10d",
+    "fonts/IBMPlexSans-400.ttf": "6dbe082463cf749cfa057d45c3048c90f4df031496498e5b5bdfd0b6babb9d16",
+    "fonts/IBMPlexSans-500.ttf": "6f7a8c4219e021ff7c9131bc5f1f7af97bcd1436a59578d444a8cb92e9791742",
+    "fonts/IBMPlexSans-600.ttf": "5311c66fd6d04ae45671236f7eae667b671c06c1dc7e88d52c206e5fadd0fb21",
+    "fonts/OFL.txt": "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da",
+    "icons/128.png": "b8280370eaf0cdab0517c1c63bea659b9ccd03759e2b6d311de544c30c5eea40",
+    "icons/16.png": "5e4e8747b0d366193ab2cf5b124dbfc010395bcab83af868f5e6e53753e56609",
+    "icons/48.png": "d49e9fcbcc0005172567530a05118f782f5f8f777f24e877011c0b261d1a654d",
+    "launch.css": "f6c21e4fdefb2ead61f55159d7e48de3b6a958a280f38fa5d59fcc5137194c7b",
+    "launch.html": "84f71623aa44609f5fd95c37e94eee4b4f2acbe873d6aee0ef5fb3ceb2de9761",
+    "lib/Lucide-LICENSE.txt": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
+    "lib/account-ops.js": "af37a1789a5bb692a177e351ffcf8ea9042807c9da3ff1dbaef48f7cf37cf97f",
+    "lib/appearance.js": "5fb1433e8a4ec920af5fc3a53b1d709f0cba17f247dfe0d04facd76a391970e8",
+    "lib/bulk.js": "3290b27b08aad1868abe0c2a6a5cc0b84d66f4aa96fab646c8e84d6705641bff",
+    "lib/cli-bash.js": "8388fb9776094220ad4408b100d9a735954e95bba5a826e2ddca5fe29b2362d2",
+    "lib/cli-model.js": "71fad04c4ff45f44b5beb8545c36f3e801bb4b2aef1fd80eccddf19cd4fb7347",
+    "lib/cli-runtime.js": "10bd6366e9650222e5a38ad39cd440b415fed95427f901cdc04dcbf8eb1fd29e",
+    "lib/cli-ui.js": "e734ff64ffac7df53f8919092303d7dde66bb3b0ba72831f55df85ee11cbecd8",
+    "lib/db.js": "cbe329f1bc9bd232bee4e2a43cc62f3f08f664f2499f8f2f5efe848a5cc2bd67",
+    "lib/diagnostics.js": "ea0021b9c496e30fab584f611c5bfe667138b668a16ad2d168a314d8ddaa5559",
+    "lib/file-access.js": "4679a983c48db2cb874c14bde1dbd6394d1e76ea9bdf874567b4e57b532d500a",
+    "lib/folder-ui.js": "9b60243772ac3a04badc327ed5fc320a0ba1df5cc27f4638d27d7b54e6e0f207",
+    "lib/folders.js": "1aec0a5a018f7bbd00ff1fc72e9f11090f32953f299302c4fe9d15d744dec206",
+    "lib/grid.js": "a96dcb969614454f5a907aed8603b4f4bd423d4bdda8a806ef23cc03438f48f6",
+    "lib/icons.js": "ac8597acd9ff6c4746c3a8cc4c25d5e16d29cad873fa9c721652b00be0389fb7",
+    "lib/model.js": "e0c27c524223b6e8897bf68f57d67c10f37fecdec1e7803085b2e646f508dd1a",
+    "lib/onboarding.js": "8b86d1d5b39aab3ff4445db40e4d9c49ac0ac24eddfee98dedb38fe4882a3aa5",
+    "lib/regions.js": "803b3a9acbbc7040ae881082e3c29aadd236e8bf0564669621df0634104d267c",
+    "lib/sources.js": "90c5c65db038441cb79c4f7b346a26156377a4e89a882464bedd9a05cd39f3c5",
+    "lib/vault-crypto.js": "3f8cc4d68fc175956bf7880cf471c860f5bfd029c531783b5b93dc62780961bd",
+    "lib/vault-payload.js": "3646727b4d92fdca87dc1c20e2d32973cf157eba89dfe862b2105c6f24a9a9af",
+    "lib/vault-session.js": "ae2b6f2f0afb2d85a43d5bee9468e0fdc3a97b5717e01aa49a71dc853a7291df",
+    "lib/windows.js": "1af649b077de70e8d6023d4c3393f42407ea496027a1c0140d0ddcad4741bd1b",
+    "manifest.json": "0999126c058c351a9c4ff4e200536be94bf48bb4ef722b41b79d5077d790873d",
+    "options.html": "d72579943ef320ddc9b2a3036db78e151c1409886696fce1d32fa9a733569e7a",
+    "options.js": "79bad8d26c5a7c2cdc94c71a3cbcbe69f6e47388ba257d3cd98fc792524c055b",
+    "popup.html": "7774fcc669d01140b050ec9d87d1a0e13c9d2f7282532c09804330ec693f9714",
+    "popup.js": "79bad8d26c5a7c2cdc94c71a3cbcbe69f6e47388ba257d3cd98fc792524c055b",
+    "ui.css": "2a3761c060a8686ba2a6aa893db7a78aab343a0647ede4482ffdf3fd829a224f",
+    "worker.js": "945fb9c098d70f872dd2403f00f021b1a6af748b70de3773b1ed344b21bc7adb"
+  },
+  "limits": [
+    "User reported regular-mode first tenancy not entered; user-PC diagnostic trace not received, so its unique cause is not established",
+    "Disposable official Linux Brave/Chromium and encrypted synthetic accounts; Oracle hosts mapped to loopback TLS",
+    "Regular and real private browser windows/cookie jars tested; physical Windows/Android/Prisma policy/customer OCI/OneDrive PC-to-PC not verified",
+    "Native country close may set its own site cookie; extension does not clear cookies/storage or change browser Shields",
+    "Tenancy re-entry is once on the exact verified new-login broker document; passwords and bypass codes cannot be retried",
+    "Legacy all-features suite had appearance timing and headless Brave window-close assumptions; focused privacy suite verifies normal/private login and a provably absent origin-window ID. Actual OS-window closure remains unverified"
+  ]
+}

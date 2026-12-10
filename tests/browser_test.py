@@ -81,10 +81,10 @@ async def main():
      from entry_popup_cases import fixture
      body=fixture(scenario,PROFILE,CONSOLE+'/domain')
     elif scenario in ['regional-unverified','regional-domain-unverified']:body=html('<p>Continue</p>',f"location.replace('{BROKER}/v1/oauth2/authorize');")
-    elif scenario.startswith('session-') and scenario!='session-entry':body=html('<p>Unexpected session redirect fixture</p>',f"location.replace('{BROKER}/v2/ui/sessionPicker');")
+    elif scenario.startswith('session-') and scenario!='session-entry' and not scenario.startswith('session-post-entry-'):body=html('<p>Unexpected session redirect fixture</p>',f"location.replace('{BROKER}/v2/ui/sessionPicker');")
     elif scenario=='hold':body=html('<p>Waiting for tenancy UI</p>')
     else:
-     next_url=CONSOLE+'/regional-domain-route' if scenario.startswith('regional-domain') else BROKER+'/v2/ui/domains' if scenario=='session-entry' else CONSOLE+'/domain'
+     next_url=BROKER+'/v2/ui/sessionPicker' if scenario.startswith('session-post-entry-') else CONSOLE+'/regional-domain-route' if scenario.startswith('regional-domain') else BROKER+'/v2/ui/domains' if scenario=='session-entry' else CONSOLE+'/domain'
      body=html('<input type="search" aria-label="Site search"><input id="cloudAccountName" type="input" value="previous-fixture-tenant"><div class="rc63submit inActive"><div class="obttn"><a id="cloudAccountButton" href="javascript:void(0)">Next</a></div></div>',f"cloudAccountName.onkeyup=()=>document.querySelector('.rc63submit').classList.remove('inActive');cloudAccountButton.onclick=()=>{{if(cloudAccountName.value==='cloudragon-prod')location.href='{next_url}';}}")
    elif url==BROKER+'/v1/oauth2/authorize':
     hop=OTHER_ROUTE if scenario=='regional-other' else REGIONAL_OCI if scenario in ['regional-oci','regional-domain-oci'] else REGIONAL
@@ -104,18 +104,18 @@ async def main():
     else:
      import html as escape_html
      rows=[('other-tenant',PROFILE['username'],'Default','other-tenant'),('other-domain',PROFILE['username'],'Other',PROFILE['tenancy']),('other-user','other@example.invalid','Default',PROFILE['tenancy'])]
-     if scenario in ['session-match','session-expired','session-ambiguous']:rows.append(('target',PROFILE['username'],'Default',PROFILE['tenancy']))
-     if scenario=='session-ambiguous':rows.append(('duplicate',PROFILE['username'],'Default',PROFILE['tenancy']))
+     if scenario in ['session-match','session-expired','session-ambiguous','session-post-entry-match','session-post-entry-ambiguous']:rows.append(('target',PROFILE['username'],'Default',PROFILE['tenancy']))
+     if scenario in ['session-ambiguous','session-post-entry-ambiguous']:rows.append(('duplicate',PROFILE['username'],'Default',PROFILE['tenancy']))
      cards=[]
      for i,(key,user,domain,tenant) in enumerate(rows):
       target=IDENTITY+'/credentials' if key=='target' and scenario=='session-expired' else CONSOLE+'/done?fixture='+key
       cards.append('<button class="oui-button-outline oui-button henosis-button session-button" data-testid="btn-session-'+str(i)+'" onclick="location.href=\''+target+'\'"><div class="session-icon">O</div><div class="session-body"><div class="user-name">'+escape_html.escape(user)+'</div><div class="domain-name key-value"><div class="key">도메인:</div><div class="value">'+domain+'</div></div><div class="tenant-name key-value"><div class="key">테넌트:</div><div class="value">'+tenant+'</div></div></div></button>')
      different='' if scenario=='session-no-control' else '<button onclick="location.href=\''+BROKER+'/v2/ui/changeTenant\'"><div class="session-change">Sign in with a different user account</div></button>'
-     root='unrecognized-session-layout' if scenario in ['session-recovery-layout','session-recovery-idle'] else 'session-picker-dialog'
+     root='unrecognized-session-layout' if scenario in ['session-recovery-layout','session-recovery-idle','session-post-entry-recovery'] else 'session-picker-dialog'
      body=html('<h3>You have active sessions</h3><div id="'+root+'"><div class="login-input session-list">'+''.join(cards)+'</div>'+different+'</div>')
    elif url==BROKER+'/v2/ui/changeTenant':body=form('<input id="tenant" name="tenant">',BROKER+'/v2/ui/domains',"tenant.value==='cloudragon-prod'",'Continue')
    elif url==BROKER+'/v2/ui/domains':body=form('<select name="domainSelect" data-testid="identity-domain-dropdown"><option value="other">Other</option><option value="default-ocid">Default</option></select>',BROKER+'/v2/ui/native' if scenario=='session-native' else IDENTITY+'/credentials',"document.querySelector('select').value==='default-ocid'",'Continue')
-   elif url==BROKER+'/v2/ui/native':body=form('<input id="username"><input id="password" type="password">',BROKER+'/v2/ui/native-bypass',"username.value==='operator@example.invalid'&&password.value==='fixture-password'")
+   elif url==BROKER+'/v2/ui/native':body=form('<input id="tenant" readonly value="fixture-readonly-tenant"><input id="username"><input id="password" type="password">',BROKER+'/v2/ui/native-bypass',"tenant.value==='fixture-readonly-tenant'&&username.value==='operator@example.invalid'&&password.value==='fixture-password'")
    elif url==BROKER+'/v2/ui/native-bypass':body=form('<label>Bypass Code<input id="bypassCode"></label>',CONSOLE+'/done',"bypassCode.value==='000123'",'Verify')
    elif url==IDENTITY+'/credentials' and scenario.startswith('redirect-'):await r.fulfill(status=302,headers={'Location':IDENTITY+'/ui/v1/signin'});return
    elif url==IDENTITY+'/slow-fixture.svg':await asyncio.sleep(8);await r.fulfill(body='<svg xmlns="http://www.w3.org/2000/svg"/>',content_type='image/svg+xml');return
@@ -167,6 +167,29 @@ async def main():
   page=await ctx.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
   await page.goto(f'chrome-extension://{eid}/options.html');await page.locator('#add').wait_for();await page.wait_for_timeout(300)
   await seed_personal(page,[]);await page.locator('#refresh').click()
+  if '--privacy-only' in sys.argv:
+   from privacy_login_cases import run
+   def choose(value):
+    nonlocal scenario
+    scenario=value
+   ctx=await run(ctx,page,worker,eid,PROFILE,WORK,choose,launch_browser)
+   await ctx.close();server.close();await server.wait_closed();return
+  if '--warm-session-only' in sys.argv:
+   from warm_session_cases import run
+   await seed_personal(page,[PROFILE]);await page.locator('#refresh').click()
+   def choose(value):
+    nonlocal scenario
+    scenario=value
+   await run(ctx,page,worker,PROFILE,WORK,choose,requests,baseline='--baseline' in sys.argv);assert not errors,errors
+   await ctx.close();server.close();await server.wait_closed();return
+  if '--first-entry-only' in sys.argv:
+   from entry_popup_cases import run_first
+   await seed_personal(page,[PROFILE]);await page.locator('#refresh').click()
+   def choose(value):
+    nonlocal scenario
+    scenario=value
+   await run_first(ctx,page,worker,PROFILE,WORK,choose,baseline='--baseline' in sys.argv);assert not errors,errors
+   await ctx.close();server.close();await server.wait_closed();return
   if '--entry-only' in sys.argv:
    from entry_popup_cases import run
    await seed_personal(page,[PROFILE]);await page.locator('#refresh').click()
