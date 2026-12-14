@@ -1,3 +1,4 @@
+import {bindUpdateUI} from './lib/update-ui.js';
 import {profileRows,editAccountRows,deleteAccounts,deleteAccountFolder} from './lib/account-ops.js';
 import {CliWorkspace} from './lib/cli-ui.js';
 import {AccountGrid} from './lib/grid.js';
@@ -15,6 +16,7 @@ import {parseBulkColumns,appendBulkProfiles,columnRows} from './lib/bulk.js';
 const $=id=>document.getElementById(id);
 for(const el of document.querySelectorAll('[data-icon]'))el.replaceChildren(icon(el.dataset.icon));
 for(const el of document.querySelectorAll('.wordmark,.version'))el.textContent='OCI Companion · '+chrome.runtime.getManifest().version;
+bindUpdateUI();
 let workspaceMode='accounts',workspaceTransition=0,workspaceSwitching=false,pendingFolders=[],folderExpansion=new Map();
 let checkedAccounts=new Set(),checkedRevision=null,deletingAccounts=false;
 let sourceSnapshot=null,editBase=null,deleteBase=null,pendingBase=null,draftHandle=null,savingAccount=false,storageApplying=false,sourceSwitching=false,loadVersion=0,sourceReading=0;

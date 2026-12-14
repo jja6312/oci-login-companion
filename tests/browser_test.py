@@ -45,6 +45,11 @@ def regional_domain_fixture(scenario,spa=False):
  return html(controls,setup)
 async def main():
  ext=WORK/'extension-fixture';shutil.rmtree(ext,ignore_errors=True);shutil.copytree(ROOT/'extension',ext)
+ if os.environ.get('OCI_TEST_ALL_RUNTIME_REF'):
+  shutil.rmtree(ext);ext.mkdir()
+  ref=os.environ['OCI_TEST_ALL_RUNTIME_REF']
+  for name in subprocess.check_output(['git','ls-tree','-r','--name-only',ref,'--','extension/'],cwd=ROOT,text=True).splitlines():
+   dest=ext/name.removeprefix('extension/');dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(subprocess.check_output(['git','show',ref+':'+name],cwd=ROOT))
  if '--session-only' in sys.argv:
   # Model Chrome leaving executeScript pending without altering production
   # timeouts or timer APIs. The shipped worker must release its per-tab queue.
@@ -63,7 +68,11 @@ async def main():
   async def route(r):
    url=r.request.url.split('?',1)[0];requests.append(r.request.url)
    if url==CONSOLE+'/':
-    if scenario in ['regional-unverified','regional-domain-unverified']:body=html('<p>Continue</p>',f"location.replace('{BROKER}/v1/oauth2/authorize');")
+    if 'tenant=' in r.request.url and scenario in ['regional-unverified','regional-domain-unverified']:await r.fulfill(body=html('<p>Waiting for unbound fixture</p>'),content_type='text/html');return
+    if 'tenant=' in r.request.url and scenario.startswith('regional-domain'):await r.fulfill(status=302,headers={'Location':CONSOLE+'/regional-domain-route'});return
+    if 'tenant=' in r.request.url and (scenario.startswith('entry-') or scenario.startswith('session-post-entry-')):await r.fulfill(status=302,headers={'Location':ENTRY+'/cloud/sign-in.html'});return
+    if 'tenant=' in r.request.url and not scenario.startswith(('regional-','session-')) and scenario!='hold':body=html('<p>Selected tenancy</p>',f"location.replace('{CONSOLE}/domain');")
+    elif scenario in ['regional-unverified','regional-domain-unverified']:body=html('<p>Continue</p>',f"location.replace('{BROKER}/v1/oauth2/authorize');")
     elif scenario=='redirect-http':await r.fulfill(status=302,headers={'Location':ENTRY+'/cloud/sign-in.html'});return
     elif scenario=='session-entry':body=html('<p>Redirecting</p>',f"location.replace('{ENTRY}/cloud/sign-in.html');")
     elif scenario.startswith('session-'):body=html('<p>Redirecting</p>',f"location.replace('{BROKER}/v2/ui/sessionPicker');")
@@ -167,6 +176,13 @@ async def main():
   page=await ctx.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
   await page.goto(f'chrome-extension://{eid}/options.html');await page.locator('#add').wait_for();await page.wait_for_timeout(300)
   await seed_personal(page,[]);await page.locator('#refresh').click()
+  if '--team-access-only' in sys.argv:
+   from team_access_cases import run
+   def choose(value):
+    nonlocal scenario
+    scenario=value
+   await run(ctx,page,worker,PROFILE,WORK,choose,baseline='--baseline' in sys.argv)
+   await ctx.close();server.close();await server.wait_closed();return
   if '--privacy-only' in sys.argv:
    from privacy_login_cases import run
    def choose(value):
@@ -238,7 +254,7 @@ async def main():
      await page.wait_for_timeout(50)
     else:raise AssertionError('Missing recovery alarm')
     if manual:
-     await page.evaluate('(id)=>chrome.tabs.update(id,{url:"https://idcs-untrusted.identity.oraclecloud.com/credentials"})',tid)
+     target=next(x for x in ctx.pages if x!=page and x.url.startswith(BROKER));await target.goto('https://idcs-untrusted.identity.oraclecloud.com/credentials')
      await session_end(tid)
     else:await page.evaluate('(id)=>chrome.runtime.sendMessage({type:"CANCEL",tabId:id})',tid)
     begin=len(requests);await page.wait_for_timeout(5600)
@@ -328,7 +344,7 @@ async def main():
     if st and not st['running']:break
     await page.wait_for_timeout(120)
    assert st['step']=='complete',{'status':st,'requests':requests[-12:]}
-   target=await page.evaluate('(id)=>chrome.tabs.get(id)',tid);assert target['windowId']==private['id'] and target['incognito'] and target['url']==CONSOLE+'/done';assert requests[entry_begin]==ENTRY+'/cloud/sign-in.html' and CONSOLE+'/' not in requests[entry_begin:];ok('real Chromium private window passes regional domain selection and completes password/bypass in exact initiating private window')
+   target=await page.evaluate('(id)=>chrome.tabs.get(id)',tid);assert target['windowId']==private['id'] and target['incognito'] and target['url']==CONSOLE+'/done';assert requests[entry_begin]==CONSOLE+'/?tenant='+PROFILE['tenancy'];ok('real Chromium private window passes regional domain selection and completes password/bypass in exact initiating private window')
    scenario='session-recovery-layout'
    r=await page.evaluate('async(x)=>chrome.runtime.sendMessage({type:"START",...await(async()=>{const source=await(await import("./lib/sources.js")).readSource();return {vaultId:source.vaultId,sessionEpoch:source.sessionEpoch};})(),profileId:x.p.id,expected:{tenancy:x.p.tenancy,username:x.p.username,identityDomain:x.p.identityDomain},mode:"login",...x.scope})',{'p':PROFILE,'scope':scope});assert r['ok'],r;recovered=r['tabId']
    for _ in range(260):
@@ -410,13 +426,17 @@ async def main():
     await page.evaluate('chrome.storage.session.remove("identityBindings")')
     for old in list(ctx.pages):
      if old!=page and old.url.startswith('https://'):await old.close()
-    r=await page.evaluate('async(p)=>{const w=await chrome.windows.getCurrent();return chrome.runtime.sendMessage({type:"START",...await(async()=>{const source=await(await import("./lib/sources.js")).readSource();return {vaultId:source.vaultId,sessionEpoch:source.sessionEpoch};})(),windowId:w.id,incognito:w.incognito,profileId:p.id,expected:{tenancy:p.tenancy,username:p.username,identityDomain:p.identityDomain},mode:"login"});}',PROFILE);assert r['ok'],r;return r['tabId']
+    r=await page.evaluate('async(p)=>{const w=await chrome.windows.getCurrent();return chrome.runtime.sendMessage({type:"START",...await(async()=>{const source=await(await import("./lib/sources.js")).readSource();return {vaultId:source.vaultId,sessionEpoch:source.sessionEpoch};})(),windowId:w.id,incognito:w.incognito,profileId:p.id,expected:{tenancy:p.tenancy,username:p.username,identityDomain:p.identityDomain},mode:"login"});}',PROFILE);assert r['ok'],r
+    if scenario in ['regional-unverified','regional-domain-unverified']:
+     await worker.evaluate('async(id)=>{const key="job:"+id,j=(await chrome.storage.session.get(key))[key];j.tenancyVerified=false;j.applied={};await chrome.storage.session.set({[key]:j});await chrome.tabs.update(id,{url:"https://cloud.oracle.com/"});}',r['tabId'])
+    return r['tabId']
    async def wait_regional(tid):
     for _ in range(160):
      st=await page.evaluate('(id)=>chrome.storage.session.get("status:"+id).then(x=>x["status:"+id])',tid)
      if st and not st['running']:return st
      await page.wait_for_timeout(100)
-    raise AssertionError(st)
+    debug=await worker.evaluate('async(id)=>({tab:await chrome.tabs.get(id),frame:await chrome.webNavigation.getFrame({tabId:id,frameId:0}),scripts:await chrome.scripting.getRegisteredContentScripts()})',tid)
+    raise AssertionError({'scenario':scenario,'status':st,'browser':debug})
    for scenario in ['regional-forward','regional-oci','regional-unverified','regional-other']:
     tid=await start_regional();st=await wait_regional(tid)
     if scenario in ['regional-forward','regional-oci']:
@@ -426,7 +446,7 @@ async def main():
     tid=await start_regional();st=await wait_regional(tid)
     if scenario in ['regional-domain-missing','regional-domain-ambiguous','regional-domain-wrong-tenant']:
      assert st['step']=='stopped' and st['reason']=='page-error',st
-     target=next(x for x in ctx.pages if '/v2/ui/domains' in x.url)
+     target=next(x for x in ctx.pages if x.url.startswith((REGIONAL+'/v2/ui/domains',REGIONAL_OCI+'/v2/ui/domains')))
      assert await target.evaluate("fixtureDomainClicks===0&&[...document.querySelectorAll('input')].every(e=>e.value==='')")
      ok(scenario+' stops without submitting or filling any credentials')
     else:
@@ -434,7 +454,7 @@ async def main():
      ok(scenario+' selects exact saved domain, clicks Next once with empty credentials and completes identity/bypass login')
    scenario='regional-domain-guard';tid=await start_regional()
    for _ in range(160):
-    target=next((x for x in ctx.pages if '/v2/ui/domains' in x.url),None)
+    target=next((x for x in ctx.pages if x.url.startswith((REGIONAL+'/v2/ui/domains',REGIONAL_OCI+'/v2/ui/domains'))),None)
     if target and await target.evaluate('globalThis.fixtureDomainClicks===1'):break
     await page.wait_for_timeout(100)
    assert target
@@ -450,8 +470,8 @@ async def main():
    await page.evaluate('(id)=>chrome.runtime.sendMessage({type:"CANCEL",tabId:id})',tid)
    scenario='regional-domain-unverified';tid=await start_regional()
    for _ in range(160):
-    target=next((x for x in ctx.pages if '/v2/ui/domains' in x.url),None)
-    if target and await target.evaluate("!!document.querySelector('select')"):break
+    target=next((x for x in ctx.pages if x.url.startswith((REGIONAL+'/v2/ui/domains',REGIONAL_OCI+'/v2/ui/domains'))),None)
+    if target and await target.evaluate("typeof globalThis.fixtureDomainClicks==='number'&&!!document.querySelector('select')"):break
     await page.wait_for_timeout(100)
    assert target;await page.wait_for_timeout(1500)
    denied=await worker.evaluate('''async(id)=>(await chrome.scripting.executeScript({target:{tabId:id},func:async()=>({context:await chrome.runtime.sendMessage({type:'CONTEXT'}),domain:await chrome.runtime.sendMessage({type:'CLAIM',stage:'domain'})})}))[0].result''',tid)
@@ -554,7 +574,7 @@ async def main():
    if items.get('items'):break
    await page.wait_for_timeout(100)
   tid=items['items'][0]['tabId'];s=await wait_end(tid);assert s['step']=='complete',s;assert not await page.evaluate('(id)=>chrome.storage.session.get("job:"+id)',tid);ok('tenancy search + Enter completes tenancy, domain, credentials, alternative, bypass and console')
-  assert requests[entry_begin]==ENTRY+'/cloud/sign-in.html' and CONSOLE+'/' not in requests[entry_begin:] and BROKER+'/v2/ui/sessionPicker' not in requests[entry_begin:];assert s['debug']['route'][0]=='account-entry';ok('normal login starts at official tenancy entry, replaces a remembered tenancy and avoids the console-first session picker')
+  assert requests[entry_begin]==CONSOLE+'/?tenant='+PROFILE['tenancy'] and not any(u.startswith(ENTRY+'/cloud/sign-in.html') for u in requests[entry_begin:]) and BROKER+'/v2/ui/sessionPicker' not in requests[entry_begin:];assert s['debug']['route'][0]=='console';ok('normal login starts with the exact selected tenant query and completes without the marketing entry page')
   bindings=await page.evaluate("async()=> (await chrome.storage.session.get('identityBindings')).identityBindings");assert list(bindings.values())[0]['origin']==IDENTITY;ok('verified identity metadata is learned without storing a website field')
   tid=await direct_start();assert (await wait_end(tid))['step']=='complete';ok('same reusable admin bypass code succeeds on second login')
   scenario='custom';tid=await direct_start();assert (await wait_end(tid))['step']=='complete';ok('custom domain picker, Korean alternate label and styled bypass radio complete')

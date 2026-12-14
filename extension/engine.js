@@ -1,6 +1,6 @@
 /* Shared with fixture tests. Runs only in Chrome's isolated content-script world. */
 (() => {
-  if (globalThis.OCILoginEngine?.version==='3.1.2') return;
+  if (globalThis.OCILoginEngine?.version==='3.2.0') return;
   const rendered=e=>e && !e.hidden && e.getClientRects().length>0 && getComputedStyle(e).visibility!=='hidden' && getComputedStyle(e).display!=='none';
   const visible=e=>rendered(e)&&!e.disabled&&e.getAttribute('aria-disabled')!=='true';
   const text=e=>(e.innerText||e.value||e.getAttribute('aria-label')||'').trim().replace(/\s+/g,' ');
@@ -227,5 +227,5 @@
       active();action.click();
     }
   }
-  globalThis.OCILoginEngine={version:'3.1.2',prepare,describe,execute,visible};
+  globalThis.OCILoginEngine={version:'3.2.0',prepare,describe,execute,visible};
 })();

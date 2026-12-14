@@ -1,4 +1,6 @@
-import {normalizeProfile,patternsFor,CONSOLE_ORIGIN,bindingKey,canLearnIdentity,isAutoIdentityOrigin,isBrokerOrigin,routingKind,isOAuthBridge,BROKER_ORIGIN,canEnterBroker,ENTRY_ORIGIN,ENTRY_PATH,ENTRY_PATTERN,canEnterEntry,sessionRecoveryURL,canReenterTenancy,LOGIN_ENTRY_URL} from './lib/model.js';
+import {handleUpdate,installUpdateService} from './lib/update-service.js';
+import {normalizeProfile,patternsFor,CONSOLE_ORIGIN,bindingKey,canLearnIdentity,isAutoIdentityOrigin,isBrokerOrigin,routingKind,isOAuthBridge,BROKER_ORIGIN,canEnterBroker,ENTRY_ORIGIN,ENTRY_PATH,ENTRY_PATTERN,canEnterEntry,sessionRecoveryURL,canReenterTenancy,tenancyLoginURL} from './lib/model.js';
+import {authenticationText,sourceDifference,sourceReadFailure} from './lib/login-integrity.js';
 import {readSource,readList,writeList,sourceRef,digest} from './lib/sources.js';
 import {appendBulkProfiles} from './lib/bulk.js';
 import {validateLaunchWindow} from './lib/windows.js';
@@ -8,6 +10,17 @@ import {withVaultAccess,lockVaults,touchVaults,expireVaults} from './lib/vault-s
 const ready=Promise.all([chrome.storage.local.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'}),chrome.storage.session.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'})]);
 const queues=new Map(),ttl=180000;
 const sessionWait=5000,injectionWait=3000,pendingInjections=new Map();
+const fileHoldURL=chrome.runtime.getURL('file-hold.html');
+async function releaseFileHold(id){if(Number.isInteger(id))await chrome.tabs.remove(id).catch(()=>{});}
+async function acquireFileHold(windowId){
+ const tab=await chrome.tabs.create({windowId,url:fileHoldURL,active:false,pinned:true});
+ try{await new Promise((resolve,reject)=>{
+  let done=false;const end=error=>{if(done)return;done=true;clearTimeout(timer);chrome.tabs.onUpdated.removeListener(listener);error?reject(error):resolve();};
+  const listener=(id,change)=>{if(id===tab.id&&change.status==='complete')end();};
+  const timer=setTimeout(()=>end(new Error('팀 파일 연결을 유지하지 못했습니다. 확장을 다시 열어 주세요.')),7000);
+  chrome.tabs.onUpdated.addListener(listener);chrome.tabs.get(tab.id).then(t=>{if(t.status==='complete')end();},()=>end(new Error('팀 파일 연결 탭이 닫혔습니다.')));
+ });return tab.id;}catch(error){await releaseFileHold(tab.id);throw error;}
+}
 async function executeWithDeadline(args){let timer;try{return await Promise.race([chrome.scripting.executeScript(args),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('injection timeout')),injectionWait);})]);}finally{clearTimeout(timer);}}
 async function armSessionRecovery(id,j,url){if(sessionRecoveryURL(j,{url,documentId:j.documentId}))await chrome.alarms.create(`recover-session:${id}`,{when:Date.now()+sessionWait});}
 async function recoverSession(id){
@@ -39,7 +52,7 @@ async function finish(id,message,step='stopped',reason='none'){
   if(j)await withVaultAccess(j.vaultId,j.sessionEpoch,()=>chrome.storage.session.set({[`status:${id}`]:{tabId:id,vaultId:j.vaultId,sessionEpoch:j.sessionEpoch,profileId:j.profile.id,tenancy:j.profile.tenancy,incognito:!!j.incognito,message,step,at:Date.now(),running:false,reason,debug:snapshot(j)}})).catch(()=>{});else await chrome.storage.session.remove(`status:${id}`);
   await chrome.action.setBadgeText({tabId:id,text:''}).catch(()=>{});
 }
-async function register(){const p=await chrome.permissions.getAll();const matches=(p.origins||[]).filter(x=>/^https:\/\/[^*]+\/\*$/.test(x)).filter(x=>!isBrokerOrigin(new URL(x).origin)||new URL(x).origin===BROKER_ORIGIN).map(x=>x.startsWith(ENTRY_ORIGIN+'/')?ENTRY_PATTERN:x);for(const pattern of REGIONAL_DOMAIN_PATTERNS){if(await chrome.permissions.contains({origins:[pattern]}))matches.push(pattern);}await chrome.scripting.unregisterContentScripts().catch(()=>{});if(matches.length)await chrome.scripting.registerContentScripts([{id:'oci-flow',matches:[...new Set(matches)],js:['engine.js','content.js'],runAt:'document_idle',allFrames:false,persistAcrossSessions:true}]);}
+async function register(){const p=await chrome.permissions.getAll();const matches=(p.origins||[]).filter(x=>/^https:\/\/[^*]+\/\*$/.test(x)).filter(x=>{const u=new URL(x);return (u.origin===ENTRY_ORIGIN||u.hostname==='cloud.oracle.com'||u.hostname.endsWith('.oraclecloud.com'))&&(!isBrokerOrigin(u.origin)||u.origin===BROKER_ORIGIN);}).map(x=>x.startsWith(ENTRY_ORIGIN+'/')?ENTRY_PATTERN:x);for(const pattern of REGIONAL_DOMAIN_PATTERNS){if(await chrome.permissions.contains({origins:[pattern]}))matches.push(pattern);}await chrome.scripting.unregisterContentScripts().catch(()=>{});if(matches.length)await chrome.scripting.registerContentScripts([{id:'oci-flow',matches:[...new Set(matches)],js:['engine.js','content.js'],runAt:'document_idle',allFrames:false,persistAcrossSessions:true}]);}
 async function committed(d){
   if(d.frameId!==0||d.url==='about:blank'||d.url===chrome.runtime.getURL('launch.html'))return;
   const j=await getJob(d.tabId);if(!j)return;
@@ -95,12 +108,14 @@ async function start(m){
   if(scope.incognito&&!await chrome.extension.isAllowedIncognitoAccess())throw new UserError('확장 관리 화면에서 시크릿 모드 사용을 먼저 허용해 주세요.');
   const source=await readSource();if(m.vaultId!==source.vaultId||m.sessionEpoch!==source.sessionEpoch)throw new UserError('금고 잠금 상태가 변경되었습니다. 다시 선택해 주세요.');const found=source.profiles.find(p=>p.id===m.profileId);
   if(!found)throw new UserError('계정이 변경되었습니다. 목록을 다시 읽어 주세요.');
-  const profile=normalizeProfile(found);const sourceFingerprint=await digest(new TextEncoder().encode(JSON.stringify(profile)));
+  const profile=normalizeProfile(found);const sourceFingerprint=await digest(new TextEncoder().encode(authenticationText(profile)));
   if(!m.expected||['tenancy','username','identityDomain'].some(k=>m.expected[k]!==profile[k]))throw new UserError('선택한 계정이 변경되었습니다. 목록을 다시 읽고 선택해 주세요.');
   const bindings=(await chrome.storage.session.get('identityBindings')).identityBindings||{};
   const prior=bindings[bindingKey(profile)];
   if(prior?.origin&&isAutoIdentityOrigin(prior.origin))profile.identityOrigins=[...new Set([...profile.identityOrigins,prior.origin])];
   if(!await chrome.permissions.contains({origins:patternsFor(profile)}))throw new UserError('OCI 로그인 화면 접근을 먼저 허용해 주세요.');
+  const fileHoldTabId=source.target==='file'&&!scope.incognito?await acquireFileHold(scope.windowId):null;
+  try{
   let tab,activeIdentity=null,documentId=null;
   if(m.mode==='fill'){
     tab=(await chrome.tabs.query({active:true,windowId:scope.windowId}))[0];
@@ -126,18 +141,23 @@ async function start(m){
       chrome.tabs.get(tab.id).then(t=>{if(t.status==='complete')end();},()=>end(new UserError('로그인 탭이 닫혔습니다.')));
     });
   }
-  // Always enter the selected tenancy before consulting console sessions.
-  // Starting at the console can divert to its unrelated active-session picker.
-  const j={profile,source:sourceRef(source),sourceFingerprint,vaultId:source.vaultId,sessionEpoch:source.sessionEpoch,...scope,mode:m.mode==='fill'?'fill':'login',expiresAt:Date.now()+ttl,claims:{},applied:{},tenancyVerified:false,activeOrigin:m.mode==='fill'?new URL(tab.url).origin:ENTRY_ORIGIN,activeIdentity,documentId};
+  // Bind the first navigation to the selected tenancy via Oracle's tenant URL.
+  // Native account entry and exact existing-session selection remain fallbacks.
+  const directTenancy=m.mode!=='fill';
+  const j={profile,source:sourceRef(source),sourceFingerprint,vaultId:source.vaultId,sessionEpoch:source.sessionEpoch,fileHoldTabId,...scope,mode:m.mode==='fill'?'fill':'login',expiresAt:Date.now()+ttl,claims:{},applied:directTenancy?{tenancy:true}:{},directTenancy,tenancyVerified:directTenancy,activeOrigin:m.mode==='fill'?new URL(tab.url).origin:CONSOLE_ORIGIN,activeIdentity,documentId};
   trace(j,'start');
   await putJob(tab.id,j);await chrome.alarms.create(`expire:${tab.id}`,{when:j.expiresAt});await status(tab.id,'테넌시 로그인 화면을 여는 중입니다.');
   await chrome.action.setBadgeText({tabId:tab.id,text:'…'});await register();
-  if(m.mode==='fill')await inject(tab.id,tab.url);else await chrome.tabs.update(tab.id,{url:LOGIN_ENTRY_URL});
+  if(m.mode==='fill')await inject(tab.id,tab.url);else await chrome.tabs.update(tab.id,{url:tenancyLoginURL(profile.tenancy)});
   return {ok:true,tabId:tab.id};
+  }catch(error){await releaseFileHold(fileHoldTabId);throw error;}
 }
 const stages=['sessionPick','newLogin','changeTenancy','tenancy','domainOpen','domainPick','domain','credentials','username','alternative','bypassChoice','bypass'];
 const stageText={sessionPick:'일치하는 기존 OCI 세션 선택',newLogin:'다른 계정으로 새 로그인 시작',changeTenancy:'테넌시 선택 화면 열기',tenancy:'테넌시 입력',domainOpen:'Identity Domain 목록 열기',domainPick:'Identity Domain 항목 선택',domain:'Identity Domain 확인',credentials:'아이디·비밀번호 입력',username:'아이디 입력',alternative:'다른 인증 방식 선택',bypassChoice:'Bypass Code 방식 선택',bypass:'Bypass Code 입력'};
 async function handle(m,s){
+  if(s.id===chrome.runtime.id&&s.tab?.id&&s.url?.split(/[?#]/)[0]===fileHoldURL&&m.type==='FILE_HOLD_POLL'){
+    const all=await chrome.storage.session.get(null);return {ok:true,busy:Object.entries(all).some(([k,j])=>k.startsWith('job:')&&j.fileHoldTabId===s.tab.id)};
+  }
   if(isUI(s)){
     if(m.type==='VAULT_LOCK'){await lockVaults();return {ok:true};}
     if(m.type==='VAULT_TOUCH'){await touchVaults();return {ok:true};}
@@ -168,7 +188,7 @@ async function handle(m,s){
     if(!frame||frame.documentId!==s.documentId||!isRegionalDomainPage(frame.url)||new URL(frame.url).origin!==origin)return {ok:false};
   }
   const broker=origin===BROKER_ORIGIN;
-  const identity=!regional&&((!broker&&origin===j.activeIdentity)||(broker&&j.tenancyVerified&&!!(j.applied.tenancy||j.sessionVerified)));
+  const identity=!regional&&((!broker&&origin===j.activeIdentity)||(broker&&j.tenancyVerified&&!!(j.sessionVerified||(j.applied.tenancy&&j.tenancyClaim))));
   // A regional broker never receives username/password/bypass data, even when
   // an imported profile lists that host as an identity origin.
   if(regional&&['CLAIM','APPLIED'].includes(m.type)&&!['domainOpen','domainPick','domain'].includes(m.stage))return {ok:false};
@@ -176,10 +196,18 @@ async function handle(m,s){
   if(m.type==='CLAIM'){
     // Re-read the encrypted source before releasing any stage fields. A team
     // password rotation, changed account or revoked file binding cancels this job.
+    let failure='none';
     try{
       const fresh=await readList(j.source.target),p=fresh.profiles.find(p=>p.id===j.profile.id);
-      if(!p||fresh.vaultId!==j.vaultId||fresh.sessionEpoch!==j.sessionEpoch||fresh.target!==j.source.target||(fresh.connection??null)!==(j.source.connection??null)||await digest(new TextEncoder().encode(JSON.stringify(normalizeProfile(p))))!==j.sourceFingerprint)throw new Error('source changed');
-    }catch{await finish(id,'금고나 계정이 변경되어 로그인을 중지했습니다. 다시 선택해 주세요.','stopped','vault-changed');return {ok:false};}
+      failure=sourceDifference(j,fresh,p);
+      if(failure==='none'&&await digest(new TextEncoder().encode(authenticationText(p)))!==j.sourceFingerprint)failure='authentication-changed';
+    }catch(error){failure=sourceReadFailure(error);}
+    if(failure!=='none'){
+      j.sourceCheck=failure;await putJob(id,j);
+      const reason=failure==='file-access-required'?'file-access-required':failure==='source-unreadable'?'source-unavailable':failure==='unlock-changed'?'unlock-changed':'vault-changed';
+      const text=reason==='file-access-required'?'팀 파일 접근 권한이 끝났습니다. 팀 파일을 다시 연 뒤 로그인해 주세요.':reason==='source-unavailable'?'금고 파일을 다시 읽지 못했습니다. 파일 연결과 동기화 상태를 확인해 주세요.':reason==='unlock-changed'?'금고 잠금 상태가 변경되었습니다. 다시 잠금 해제해 주세요.':'금고의 인증 정보나 연결이 변경되어 중지했습니다. 최신 목록에서 다시 선택해 주세요.';
+      await finish(id,text,'stopped',reason);return {ok:false};
+    }
     const reentry=m.stage==='tenancy'&&j.claims.tenancy&&canReenterTenancy(j,await chrome.webNavigation.getFrame({tabId:id,frameId:0}).catch(()=>null));
     if(!stages.includes(m.stage)||(j.claims[m.stage]&&!reentry)||(['sessionPick','newLogin'].includes(m.stage)&&!broker)||(['credentials','username','alternative','bypassChoice','bypass'].includes(m.stage)&&!identity))return {ok:false};
     if(reentry)j.tenancyReentered=true;
@@ -208,7 +236,7 @@ async function handle(m,s){
   }
   return {ok:false};
 }
-chrome.runtime.onMessage.addListener((m,s,reply)=>{queue(s.tab?.id??'ui',()=>handle(m||{},s)).then(reply,e=>reply({ok:false,error:e instanceof UserError?e.message:'설정 파일과 OCI 접근 권한을 확인해 주세요.'})).catch(()=>{});return true;});
+chrome.runtime.onMessage.addListener((m,s,reply)=>{if(isUI(s)&&['UPDATE_STATUS','UPDATE_CHECK','UPDATE_DOWNLOAD','UPDATE_OPEN_INFO','UPDATE_AUTO'].includes(m?.type)){handleUpdate(m).then(reply,error=>reply({ok:false,error:error.message||'업데이트를 완료하지 못했습니다.'})).catch(()=>{});return true;}queue(s.tab?.id??'ui',()=>handle(m||{},s)).then(reply,e=>reply({ok:false,error:e instanceof UserError?e.message:'설정 파일과 OCI 접근 권한을 확인해 주세요.'})).catch(()=>{});return true;});
 chrome.webNavigation.onCommitted.addListener(d=>queue(d.tabId,()=>committed(d)).catch(()=>{}));
 chrome.webNavigation.onDOMContentLoaded.addListener(d=>{if(d.frameId===0)queue(d.tabId,()=>inject(d.tabId,d.url,d.documentId)).catch(()=>{});});
 // Oracle's regional app can render the chooser with history.replaceState,
@@ -216,6 +244,8 @@ chrome.webNavigation.onDOMContentLoaded.addListener(d=>{if(d.frameId===0)queue(d
 chrome.webNavigation.onHistoryStateUpdated.addListener(d=>{if(d.frameId===0&&isRegionalDomainPage(d.url))queue(d.tabId,()=>inject(d.tabId,d.url,d.documentId)).catch(()=>{});});
 chrome.tabs.onUpdated.addListener((id,c,t)=>{if(c.status==='complete')queue(id,()=>inject(id,t.url)).catch(()=>{});});
 chrome.tabs.onRemoved.addListener(id=>queue(id,async()=>{await chrome.storage.session.remove([`job:${id}`,`status:${id}`]);await chrome.alarms.clear(`expire:${id}`);await chrome.alarms.clear(`recover-session:${id}`);}).catch(()=>{}));
+chrome.storage.onChanged.addListener((changes,area)=>{if(area!=='session')return;for(const [key,value]of Object.entries(changes))if(key.startsWith('job:')&&value.oldValue?.fileHoldTabId&&!value.newValue)releaseFileHold(value.oldValue.fileHoldTabId).catch(()=>{});});
+chrome.tabs.onRemoved.addListener(id=>chrome.storage.session.get(null).then(all=>Promise.all(Object.entries(all).filter(([k,j])=>k.startsWith('job:')&&j.fileHoldTabId===id).map(([key])=>queue(Number(key.slice(4)),async()=>{const j=await getJob(Number(key.slice(4)));if(j?.fileHoldTabId===id)await finish(Number(key.slice(4)),'팀 파일 연결 탭이 닫혀 로그인을 중지했습니다. 다시 시작해 주세요.','stopped','file-access-required');})))).catch(()=>{}));
 chrome.alarms.onAlarm.addListener(a=>{if(a.name==='vault-expire'){expireVaults().catch(()=>{});return;}if(a.name.startsWith('expire:'))queue(Number(a.name.slice(7)),()=>finish(Number(a.name.slice(7)),'시간이 지났습니다. 다시 로그인해 주세요.')).catch(()=>{});else if(a.name.startsWith('recover-session:'))queue(Number(a.name.slice(16)),()=>recoverSession(Number(a.name.slice(16)))).catch(()=>{});});
 chrome.permissions.onRemoved.addListener(()=>register().catch(()=>{}));
 chrome.runtime.onInstalled.addListener(details=>ready.then(async()=>{await lockVaults();await chrome.storage.local.remove(['identityBindings','lastUsed']);if(details.reason==='update')await navigator.locks.request('oci-companion-onboarding',async()=>{const saved=await chrome.storage.local.get('onboarding');if(!Object.hasOwn(saved,'onboarding'))await chrome.storage.local.set({onboarding:{complete:true,version:1}});});await register();}).catch(()=>{}));
@@ -223,3 +253,5 @@ chrome.runtime.onStartup.addListener(()=>ready.then(async()=>{await lockVaults()
 if(chrome.idle?.onStateChanged){try{chrome.idle.setDetectionInterval(300);chrome.idle.onStateChanged.addListener(state=>{if(state==='locked')lockVaults().catch(()=>{});});}catch{/* Unsupported browser/platform: vault activity expiry still applies. */}}
 
 if(chrome.windows?.onRemoved)chrome.windows.onRemoved.addListener(()=>ready.then(async()=>{const windows=await chrome.windows.getAll();if(!windows.some(w=>w.type==='normal'))await lockVaults();}).catch(()=>{}));
+
+installUpdateService();

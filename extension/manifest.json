@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "OCI Login Companion",
   "description": "테넌시를 검색하고 Enter. 아이디·비밀번호·Bypass Code까지 OCI 전용 자동 로그인.",
-  "version": "3.1.2",
+  "version": "3.2.0",
   "minimum_chrome_version": "120",
   "permissions": [
     "storage",
@@ -15,7 +15,10 @@
   "optional_host_permissions": [
     "https://cloud.oracle.com/*",
     "https://*.oraclecloud.com/*",
-    "https://www.oracle.com/*"
+    "https://www.oracle.com/*",
+    "https://api.github.com/*",
+    "https://github.com/*",
+    "https://release-assets.githubusercontent.com/*"
   ],
   "background": {
     "service_worker": "worker.js",
@@ -41,7 +44,11 @@
     "128": "icons/128.png"
   },
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none'; img-src 'self' data:; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'"
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'self' https://api.github.com https://github.com https://release-assets.githubusercontent.com; img-src 'self' data:; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'"
   },
-  "incognito": "spanning"
+  "incognito": "spanning",
+  "optional_permissions": [
+    "downloads",
+    "downloads.open"
+  ]
 }

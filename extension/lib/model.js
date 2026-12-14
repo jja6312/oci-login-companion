@@ -8,6 +8,7 @@ export const CONSOLE_ORIGIN = 'https://cloud.oracle.com';
 export const ENTRY_ORIGIN='https://www.oracle.com';
 export const ENTRY_PATH='/cloud/sign-in.html';
 export const LOGIN_ENTRY_URL=ENTRY_ORIGIN+ENTRY_PATH;
+export function tenancyLoginURL(tenancy){const u=new URL(CONSOLE_ORIGIN+'/');u.searchParams.set('tenant',str(tenancy,'테넌시',150,true).trim());return u.href;}
 export const ENTRY_PATTERN=ENTRY_ORIGIN+ENTRY_PATH+'*';
 export const BROKER_ORIGIN = 'https://login.oci.oraclecloud.com';
 function enteredAtAccountPage(job){return job?.tenancyVerified===true&&job.claims?.tenancy===true&&job.applied?.tenancy===true&&job.tenancyClaim?.origin===ENTRY_ORIGIN&&typeof job.tenancyClaim.documentId==='string'&&!!job.tenancyClaim.documentId;}
@@ -23,7 +24,8 @@ export function canReenterTenancy(job,frame){
 export function sessionRecoveryURL(job,frame) {
   if(!job||job.mode!=='login'||job.activeOrigin!==BROKER_ORIGIN||job.sessionRecoveryAttempted||!job.documentId||frame?.documentId!==job.documentId||frame.errorOccurred)return null;
   const used=[...Object.keys(job.claims||{}),...Object.keys(job.applied||{})];
-  if(used.length&&!(enteredAtAccountPage(job)&&job.tenancyClaim.documentId!==frame.documentId&&!job.activeIdentity&&used.every(s=>s==='tenancy')))return null;
+  const initialURL=job.directTenancy===true&&job.tenancyVerified===true&&job.applied?.tenancy===true&&!job.claims?.tenancy;
+  if(used.length&&!((initialURL||enteredAtAccountPage(job)&&job.tenancyClaim.documentId!==frame.documentId)&&!job.activeIdentity&&used.every(s=>s==='tenancy')))return null;
   try {
     const u=new URL(frame.url);
     if(u.origin!==BROKER_ORIGIN||u.pathname!=='/v2/ui/sessionPicker'||u.username||u.password||u.port)return null;
@@ -54,7 +56,7 @@ export function normalizeProfile(raw) {
   const rawOrigins=raw.identityOrigins??[];
   if (!Array.isArray(rawOrigins) || rawOrigins.length > 8) throw new Error('인증 도메인 목록을 확인해 주세요.');
   const identityOrigins = [...new Set(rawOrigins.map(exactOrigin))];
-  // Read old exports safely. New logins use Oracle's fixed tenancy-entry page.
+  // Read old exports safely. New logins use Oracle's fixed console origin with the selected tenant query.
   if(raw.loginUrl){const start=oracleURL(raw.loginUrl);if(start.origin!==CONSOLE_ORIGIN&&!identityOrigins.includes(start.origin))throw new Error('기존 로그인 주소의 인증 도메인을 확인해 주세요.');}
   const selectors = {};
   if (raw.selectors !== undefined) {

@@ -126,3 +126,5 @@ python -m unittest discover -s tests -p test_visual_installer.py -q
 클릭 전환과 회귀 검증은 [3.1.1 검증 자료](docs/validation-3.1.1.json)를 참고하세요.
 
 3.1.2: 일반 모드에서 국가 안내창에 응답이 없어 첫 테넌시 입력까지 대기하던 경로를 수정했습니다. 기존 세션을 거쳐 새 로그인으로 돌아갈 때에도 선택한 테넌시를 한 번 다시 입력합니다. 쿠키·브라우저 보안 설정은 변경하지 않습니다. [로그인 안내](docs/LOGIN-RECOVERY.md)
+
+3.2.0: 팀 파일 로그인 중 팝업 종료에 따른 일시 파일 접근 종료를 보완하고, 시작 주소를 `https://cloud.oracle.com/?tenant=선택한테넌시`로 변경했습니다. 실제 인증 정보 변경과 파일 접근/읽기 오류를 구분합니다. 상단 다운로드 아이콘에서 새 버전 확인·검증 다운로드·설치 실행·완료 후 새로고침을 지원합니다. 첫 업데이트는 기존 Install.cmd로 진행하세요. [로그인 변경](docs/LOGIN-RECOVERY.md) · [업데이트 사용법과 권한](docs/UPDATES.md)
