@@ -1,6 +1,10 @@
-# OCI Companion 3.2.0 — 갤럭시·안드로이드 Brave 설치
+# OCI Companion 3.3.0 — 갤럭시·안드로이드 Brave 설치
 
 확인일: 2026-12-18. **현재 확인한 경로는 최신 Android Brave Nightly의 실험적 확장 지원입니다.** 설치 경로가 있다는 것과 OCI Companion의 실제 휴대폰 로그인이 검증됐다는 것은 구분합니다. 실기기 설치·OCI 인증·팀 파일 동기화는 아직 미검증입니다.
+
+## OneDrive의 기존 파일을 사용할 때
+
+3.3.0은 팀/CLI 화면에 **OneDrive에서 연결**을 제공합니다. 현재 휴대폰에서 로컬 파일 연결 API가 제공되지 않으면 이 방식을 사용합니다. Microsoft 앱 등록의 공개 Client ID와 공유 링크가 한 번 필요하며, Microsoft 로그인 후 별도로 금고를 잠금 해제합니다. 기존 파일을 읽는 방식이고 편집은 PC에서 진행합니다. [설정·권한·저장 방식](ONEDRIVE.md)을 먼저 확인하세요.
 
 ## 1. Brave Nightly에서 확장 기능 켜기
 
@@ -12,9 +16,9 @@ Brave의 공식 구현은 1.102 계열부터 MV3/MV2와 CRX 설치를 실험 지
 
 ## 2. OCI Companion CRX 다운로드
 
-[서명된 3.2.0 시험 CRX 다운로드](https://github.com/jja6312/oci-login-companion/releases/download/android-nightly-v3.2.0-test12/OCI-Companion-3.2.0-Android-Nightly-test12.crx)
+[서명된 3.3.0 시험 CRX 다운로드](https://github.com/jja6312/oci-login-companion/releases/download/android-nightly-v3.3.0-test13/OCI-Companion-3.3.0-Android-Nightly-test13.crx)
 
-파일명: `OCI-Companion-3.2.0-Android-Nightly-test12.crx`
+파일명: `OCI-Companion-3.3.0-Android-Nightly-test13.crx`
 
 이 파일은 브라우저 확장입니다. Windows Install.cmd나 APK를 실행하는 단계는 없습니다. 기존 시험 설치와 같은 서명 ID를 유지하며, 이미 같은 ID로 설치했다면 먼저 기존 목록·암호화 파일을 보존하세요. 앱/확장 삭제로 업데이트하지 않습니다.
 
@@ -56,7 +60,7 @@ CRX 설치 후에는 주소창에 아래 주소를 직접 붙여 넣어 전체 �
 
 Brave는 최근 Android 시크릿 탭 접근 API 오류를 수정하고 있습니다. 시크릿 허용만 켰다고 모든 빌드에서 작동한다고 보장할 수 없습니다. 우선 일반 Nightly 창에서 확인하며, 모바일 시크릿 지원은 별도로 검증합니다.
 
-현재 3.2.0 코드의 금고 정책은 인증 시점부터 최대 **14시간**, 브라우저 재시작·수동 잠금·브라우저가 보고하는 기기 잠금 시 다시 인증입니다. 이전 안내의 ‘5분 미사용’ 문구는 현재 코드와 달라 정정했습니다. Android의 프로세스 종료·기기 잠금 보고와 실제 금고 키 수명은 실기기에서 미검증입니다.
+현재 3.3.0 코드의 금고 정책은 인증 시점부터 최대 **14시간**, 브라우저 재시작·수동 잠금·브라우저가 보고하는 기기 잠금 시 다시 인증입니다. 이전 안내의 ‘5분 미사용’ 문구는 현재 코드와 달라 정정했습니다. Android의 프로세스 종료·기기 잠금 보고와 실제 금고 키 수명은 실기기에서 미검증입니다.
 
 ## 확인한 증거
 
@@ -65,6 +69,6 @@ Brave는 최근 Android 시크릿 탭 접근 API 오류를 수정하고 있습�
 - [폰용 확장 설정 화면](https://github.com/brave/brave-core/pull/42295): 2026-12-02 병합. 병합과 각 기기에 배포된 버전은 구분합니다.
 - [정식 1.101.66 릴리스](https://github.com/brave/brave-browser/releases/tag/v1.101.66): 2026-12-16 공개.
 - [Android 시크릿 탭 API 오류](https://github.com/brave/brave-browser/issues/62890): 수정 이력. 특정 기기 빌드 적용 여부는 별도입니다.
-- [OCI Companion 시험 배포](https://github.com/jja6312/oci-login-companion/releases/tag/android-nightly-v3.2.0-test12): PC와 동일한 48개 런타임, Chromium CRX3 패키징과 독립 OpenSSL 서명/변조 거부 검사. 고객 계정·금고·서명 개인키 미포함.
+- [OCI Companion 시험 배포](https://github.com/jja6312/oci-login-companion/releases/tag/android-nightly-v3.3.0-test13): PC와 동일한 48개 런타임, Chromium CRX3 패키징과 독립 OpenSSL 서명/변조 거부 검사. 고객 계정·금고·서명 개인키 미포함.
 
 문제가 생기면 Nightly 버전과 설치/옵션 열기/로그인 중 어느 단계인지만 확인합니다. 비밀번호나 Bypass Code를 보내지 마세요.

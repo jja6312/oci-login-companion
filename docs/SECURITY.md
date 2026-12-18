@@ -1,4 +1,4 @@
-# OCI Companion 3.0 security design
+# OCI Companion 3.3 security design
 
 This document describes the shipped implementation, not an independent security certification.
 
@@ -7,7 +7,7 @@ This document describes the shipped implementation, not an independent security 
 Protect credential confidentiality and integrity when an attacker obtains browser-profile files,
 selected team JSON files or encrypted exports without the vault password or live session key.
 No application backend, telemetry, Chrome Sync or remote code is introduced. Oracle receives
-selected login fields through its normal HTTPS page; OneDrive synchronization is external.
+selected login fields through its normal HTTPS page. PC local-file synchronization remains external; optional OneDrive transport reads the encrypted original directly from Microsoft Graph.
 
 An unlocked compromised device/extension, malicious code with access to the login page DOM,
 OS swap or memory dumps, clipboard history, weak/reused passwords, authorized team members,
@@ -153,3 +153,13 @@ Personal/team colors and optional local photo are separate, unencrypted UI prefe
 Normal team login holds an extension-origin document open until its bounded login job ends. This preserves an existing one-time grant while the popup closes; it does not persist or synthesize browser permission. The hold document reads no account, ciphertext, path or key. Actual source binding/vault/epoch/authentication fields are checked before every release of stage fields, with cosmetic alias/folder/order excluded. Access/read/lock failures fail closed and have separate safe reason codes. Direct tenant URLs contain only the tenancy; they are navigation intent rather than proof of Oracle authentication. Exact broker session matching and real broker tenancy claims still gate broker secret fields.
 
 The optional updater adds outbound, unauthenticated public GitHub GET requests to the fixed repository latest-release API and exact Install.cmd asset, with cookies omitted and no referrer. It never reads vaults. GitHub can see IP and ordinary HTTP metadata. Permission is requested from a click; checks can run every six hours after consent and can be disabled. No server, telemetry, Chrome sync or fetched script execution is introduced. Only uploaded stable exact-repository versioned CMD assets with bounded size and mandatory SHA-256 metadata are accepted. The verified byte buffer is passed to the native Downloads API; owned download ID, complete/safe state, fixed path and buffer URL hash are rechecked before an explicit click can request native open. Native danger review is not auto-accepted. A locally compromised file/Downloads DB, compromised browser, or compromised GitHub repository/release account is outside this trust boundary; a hash from the same release is not an independent publisher signature. No silent installation, process completion detection or browser grant bypass is claimed. Reload remains a separate installation-complete user action.
+
+## Optional OneDrive transport (3.3.0)
+
+Read [the connection and Microsoft app guide](ONEDRIVE.md) before granting access. This transport is an explicit user choice, uses the organization’s registered public app, and sends device-code/token requests only to fixed Microsoft authority endpoints. The Graph sharing-link API requires delegated Files.ReadWrite, while shipped file operations are GET-only. There is no broader-scope retry, developer backend or embedded app secret. Organization policies and consent remain native boundaries.
+
+Encrypted source text, ETag, display name, public app/tenant IDs and drive/item IDs persist in IndexedDB. Sharing URLs and download capabilities are not saved. The encrypted cache is not an offline fallback: each read checks current metadata; denied/offline/expired/changed/malformed sources block credential release. Authenticated old-file replay remains outside the cryptographic guarantee. Mobile editing/password changes stay disabled.
+
+Access/refresh/device tokens stay in trusted chrome.storage.session, never chrome.storage.local or IDB. A fixed14hour authorization deadline is independent of each vault key’s deadline. Expiry, global lock and browser restart remove authorization; late token responses cannot restore a cleared epoch. Optional clipboardWrite is requested only on explicit OneDrive CLI copy because network reads can outlive a transient user gesture. Clipboard/history risks remain unchanged.
+
+Microsoft API/download origins are optional and checked against fixed allowlists. Downloads omit Bearer/cookies/referrer, reject redirects and enforce1MiB; metadata/auth are bounded64KiB. Graph uses Bearer only at graph.microsoft.com.429 establishes a session retry deadline. No OCI content scripts are registered on Microsoft hosts. No customer data was used in development or embedded in the package. Actual Entra consent, physical Android API behavior and real OneDrive files need user-environment validation.

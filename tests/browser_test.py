@@ -56,7 +56,12 @@ async def main():
   worker_path=ext/'worker.js';worker_path.write_text(worker_path.read_text()+"\nconst fixtureExecute=chrome.scripting.executeScript.bind(chrome.scripting),fixtureRegister=chrome.scripting.registerContentScripts.bind(chrome.scripting);chrome.scripting.executeScript=async(args)=>{const frame=await chrome.webNavigation.getFrame({tabId:args.target.tabId,frameId:0}).catch(()=>null);if(globalThis.fixtureHoldSessionInjection&&frame?.url.includes('/v2/ui/sessionPicker'))return new Promise(()=>{});return fixtureExecute(args);};chrome.scripting.registerContentScripts=scripts=>fixtureRegister(scripts.map(s=>({...s,matches:s.matches.filter(x=>!globalThis.fixtureNoBrokerDriver||x!=='https://login.oci.oraclecloud.com/*')})));\n")
  if os.environ.get('OCI_TEST_RUNTIME_REF'):
   for name in ['engine.js','content.js','worker.js']:(ext/name).write_bytes(subprocess.check_output(['git','show',os.environ['OCI_TEST_RUNTIME_REF']+':extension/'+name],cwd=ROOT))
- m=json.loads((ext/'manifest.json').read_text());m['host_permissions']=auth_permissions(ext);(ext/'manifest.json').write_text(json.dumps(m))
+ if '--onedrive-only' in sys.argv:
+  from onedrive_cases import HOOK
+  wp=ext/'worker.js';wp.write_text(HOOK+wp.read_text().replace('chrome.runtime.onMessage.addListener((m,s,reply)=>{',"chrome.runtime.onMessage.addListener((m,s,reply)=>{if(m?.type==='FIXTURE_MS_FETCH')return false;"))
+ m=json.loads((ext/'manifest.json').read_text());m['host_permissions']=auth_permissions(ext);
+ if '--onedrive-only' in sys.argv:m['permissions']+=['clipboardWrite'];m['host_permissions']+=['https://login.microsoftonline.com/*','https://graph.microsoft.com/*','https://*.sharepoint.com/*','https://*.1drv.com/*','https://onedrive.live.com/*']
+ (ext/'manifest.json').write_text(json.dumps(m))
  profdir=WORK/'browser-profile';shutil.rmtree(profdir,ignore_errors=True)
  shots=WORK/'screenshots';shots.mkdir(exist_ok=True);errors=[];scenario='session-match' if '--session-only' in sys.argv else 'normal';requests=[]
  sock=socket.socket();sock.bind(('127.0.0.1',0));port=sock.getsockname()[1];sock.close()
@@ -176,6 +181,12 @@ async def main():
   page=await ctx.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
   await page.goto(f'chrome-extension://{eid}/options.html');await page.locator('#add').wait_for();await page.wait_for_timeout(300)
   await seed_personal(page,[]);await page.locator('#refresh').click()
+  if '--onedrive-only' in sys.argv:
+   from onedrive_cases import run
+   def choose(value):
+    nonlocal scenario
+    scenario=value
+   await run(ctx,page,worker,eid,PROFILE,WORK,choose);await ctx.close();server.close();await server.wait_closed();return
   if '--team-access-only' in sys.argv:
    from team_access_cases import run
    def choose(value):

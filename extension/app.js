@@ -1,3 +1,4 @@
+import {openOneDrive,oneDriveButton} from './lib/onedrive-ui.js';
 import {bindUpdateUI} from './lib/update-ui.js';
 import {profileRows,editAccountRows,deleteAccounts,deleteAccountFolder} from './lib/account-ops.js';
 import {CliWorkspace} from './lib/cli-ui.js';
@@ -31,7 +32,7 @@ function settingsMessage(text,error=false){$('settings-message').textContent=tex
 function guard(fn,settings=false){return async(...args)=>{try{await fn(...args);}catch(e){if(e.name==='AbortError')return;(settings?settingsMessage:message)(e.message||'작업을 완료하지 못했습니다.',true);}};}
 function resetSecrets(){revealed.clear();for(const b of document.querySelectorAll('[data-reveal]')){b.setAttribute('aria-pressed','false');b.replaceChildren(icon('Eye'));}}
 function canEdit(){return !sourceSwitching&&!vaultBusy&&!sourceError&&!!sourceSnapshot&&sourceSnapshot.writable===true;}
-function canRequestEdit(){return !sourceSwitching&&!vaultBusy&&!sourceError&&(canEdit()||!!(sourceSnapshot&&sourceSettings?.mode==='file'));}
+function canRequestEdit(){return !sourceSwitching&&!vaultBusy&&!sourceError&&(canEdit()||!!(sourceSnapshot&&sourceSettings?.mode==='file'&&sourceSnapshot.transport!=='onedrive'));}
 const isVaultGate=e=>['VAULT_LOCKED','VAULT_CREATE','VAULT_MIGRATE','VAULT_UNLOCK'].includes(e?.code);
 function clearDetails(){for(const id of ['account-breadcrumb','delete-name','delete-scope','detail-title','detail-subtitle','username','password','bypassCode','detail-domain','detail-name','detail-source','job-status']){$(id).textContent='';$(id).removeAttribute('title');}}
 function scrubSensitive({accountOnly=false}={}){
@@ -84,7 +85,7 @@ let lastActivity=0;
 function activity(e){if(!e.isTrusted||vaultBusy||Date.now()-lastActivity<10000)return;lastActivity=Date.now();chrome.runtime.sendMessage({type:'VAULT_TOUCH'}).catch(()=>{});}
 for(const type of ['pointerdown','keydown','wheel'])document.addEventListener(type,activity,{capture:true,passive:true});
 async function restoreTeamAccess(mode='read',entry=accessEntry){
- if(!entry?.handle||accessBusy)return false;
+ if(entry?.provider==='onedrive'){if(mode==='read')return true;throw new Error('OneDrive 연결은 읽기 전용입니다. PC에서 원본을 수정해 주세요.');}if(!entry?.handle||accessBusy)return false;
  accessBusy=true;appearanceControls();$('restore-team').disabled=true;$('restore-team').textContent='접근 확인 중…';
  try{
   const granted=await requestFileAccess(entry.handle,mode);
@@ -121,7 +122,7 @@ async function load({requestOnOpen=false}={}){
     }
    }
   }
-  if(version!==loadVersion||workspaceMode!=='accounts')return;await useAppearance(appearanceScope(settings?.mode));if(version!==loadVersion||workspaceMode!=='accounts')return;if(error?.code?.startsWith('VAULT_')&&(profiles.length||sourceSnapshot||document.querySelector('#edit-dialog[open],#bulk-dialog[open]')))scrubSensitive();sourceSettings=settings;sourceError=error||null;sourceSnapshot=source||null;profiles=source?.profiles||[];sourceLabel=source?.label||accessEntry?.handle?.name||(settings?.mode==='file'?'팀 파일 연결 필요':'개인 저장소');message(error?.code==='TEAM_PERMISSION'||isVaultGate(error)?'':error?.message||'',!!error);
+  if(version!==loadVersion||workspaceMode!=='accounts')return;await useAppearance(appearanceScope(settings?.mode));if(version!==loadVersion||workspaceMode!=='accounts')return;if(error?.code?.startsWith('VAULT_')&&(profiles.length||sourceSnapshot||document.querySelector('#edit-dialog[open],#bulk-dialog[open]')))scrubSensitive();sourceSettings=settings;sourceError=error||null;sourceSnapshot=source||null;profiles=source?.profiles||[];sourceLabel=source?.label||accessEntry?.handle?.name||accessEntry?.cloud?.label||(settings?.mode==='file'?'팀 파일 연결 필요':'개인 저장소');message(error?.code==='TEAM_PERMISSION'||isVaultGate(error)?'':error?.message||'',!!error);
   $('source-label').textContent=settings?.mode==='file'?'팀 파일':'개인 저장소';$('source').title=sourceLabel+' · Alt+1 개인 · Alt+2 팀';
   $('add').disabled=workspaceMode==='cli'?false:!canRequestEdit();$('add').title=canRequestEdit()?'계정 추가 (Alt + N)':'팀 파일 접근을 허용해 주세요.';
   if(checkedAccounts.size&&checkedRevision!==accountRevision(sourceSnapshot)){if(!sourceSwitching&&sourceSnapshot)toast('목록이 변경되어 선택을 해제했습니다');checkedAccounts.clear();checkedRevision=null;}resetSecrets();render();await updateStatus();
@@ -151,7 +152,7 @@ function select(id){if(id!==selectedId){selectedId=id;resetSecrets();$('more-men
 function renderDetails(){
   renderVaultGate();const p=selected();$('detail-content').hidden=!p;$('empty-detail').hidden=!!p;
   $('empty-add').hidden=!canRequestEdit();
-  const recover=sourceSettings?.mode==='file'&&sourceError?.code==='TEAM_PERMISSION';$('team-access').hidden=!recover;$('team-file-label').textContent=recover?(accessEntry?.handle?.name||'연결된 팀 파일'):'';
+  const recover=sourceSettings?.mode==='file'&&(sourceError?.code==='TEAM_PERMISSION'||sourceError?.code?.startsWith('CLOUD_')||sourceError?.code==='TEAM_NOT_CONNECTED'&&typeof window.showOpenFilePicker!=='function');$('team-access').hidden=!recover;$('team-file-label').textContent=recover?(accessEntry?.handle?.name||accessEntry?.cloud?.label||'팀 파일'):'';if(recover&&sourceError?.code!=='TEAM_PERMISSION'){$('restore-team').textContent='OneDrive 연결';$('team-access-note').textContent='파일 접근 API 없이 기존 공유 금고를 읽습니다.';}
   if(!p){clearDetails();return;}
   $('account-breadcrumb').textContent=(sourceSettings?.mode==='file'?'팀':'개인')+' / '+(sourceSnapshot?.folders.find(f=>f.id===p.folderId)?.name||'미분류');$('detail-title').textContent=p.tenancy;$('detail-title').title=p.tenancy;$('detail-subtitle').textContent=[p.name!==p.tenancy?p.name:'',p.identityDomain||'기본 도메인'].filter(Boolean).join(' · ');
   $('username').textContent=p.username;
@@ -193,14 +194,14 @@ async function switchSource(mode){
  if(workspaceSwitching||vaultBusy||sourceSwitching||accessBusy||launching||document.querySelector('dialog[open]'))return;
  if(workspaceMode==='cli')await showWorkspace('accounts');
  if(vaultBusy||sourceSwitching||accessBusy||launching||document.querySelector('dialog[open]')||!sourceSettings)return;
- if(mode==='file'&&(!accessEntry?.handle||sourceSettings.fileKind==='native')){
+ if(mode==='file'&&(!accessEntry?.handle&&accessEntry?.provider!=='onedrive'||sourceSettings.fileKind==='native')){
   await openSettings('storage');document.querySelector('[name=mode][value=file]').checked=true;fileView();return;
  }
  sourceSwitching=true;appearanceControls();renderJob();$('add').disabled=true;$('source').disabled=true;$('refresh').disabled=true;resetSecrets();
  try{
   // Invoke native consent within the original click or shortcut. An existing grant
   // resolves without a prompt; the browser/user still controls new approval.
-  const access=mode==='file'?restoreTeamAccess('readwrite',accessEntry):null;
+  const access=mode==='file'&&accessEntry?.provider!=='onedrive'?restoreTeamAccess('readwrite',accessEntry):null;
   if(access)await access;
   const settings=await settingsGet();
   await chrome.storage.local.set({settings:{...settings,mode}});
@@ -217,7 +218,7 @@ document.addEventListener('keydown',e=>{
  if(control&&!['search','restore-team'].includes(control.id))return;
  e.preventDefault();e.stopPropagation();if(!e.repeat&&!accessBusy&&!sourceSwitching)$('restore-team').click();
 },true);
-$('restore-team').onclick=guard(async()=>{const entry=accessEntry;automaticAccessTried=true;const allowed=await restoreTeamAccess('readwrite',entry);await load();if(!allowed&&sourceError?.code==='TEAM_PERMISSION')$('team-access-note').textContent='브라우저 승인 창에서 접근을 허용해 주세요. 파일 연결은 그대로 유지됩니다.';else $('team-access-note').textContent='승인 창에서 “방문할 때마다 허용”을 선택하면 다음에도 자동으로 열립니다.';if(sourceSettings?.mode==='file')focusAfterSourceChange();});
+$('restore-team').onclick=guard(async()=>{if(sourceError?.code?.startsWith('CLOUD_')||sourceError?.code==='TEAM_NOT_CONNECTED'&&!window.showOpenFilePicker){await teamCloud();return;}const entry=accessEntry;automaticAccessTried=true;const allowed=await restoreTeamAccess('readwrite',entry);await load();if(!allowed&&sourceError?.code==='TEAM_PERMISSION')$('team-access-note').textContent='브라우저 승인 창에서 접근을 허용해 주세요. 파일 연결은 그대로 유지됩니다.';else $('team-access-note').textContent='승인 창에서 “방문할 때마다 허용”을 선택하면 다음에도 자동으로 열립니다.';if(sourceSettings?.mode==='file')focusAfterSourceChange();});
 $('choose-team').onclick=guard(()=>openSettings('storage'));
 $('refresh').onclick=guard(()=>workspaceMode==='cli'?cli.load():load());
 $('more').onclick=()=>{const open=$('more-menu').hidden;$('more-menu').hidden=!open;$('more').setAttribute('aria-expanded',String(open));};
@@ -350,10 +351,10 @@ async function teamPicker(kind){
 }
 function fileAccessView(){
  const open=typeof window.showOpenFilePicker==='function',save=typeof window.showSaveFilePicker==='function';
- $('file-access-help').hidden=open&&save&&!filePickerBlocked;$('pick-file').disabled=!open;$('create-team').disabled=!save;
+ $('file-access-help').hidden=/Android/i.test(navigator.userAgent)||open&&save&&!filePickerBlocked;$('pick-file').disabled=!open;$('create-team').disabled=!save;
 }
-async function syncStorage(){sourceSettings=await settingsGet();document.querySelector(`[name=mode][value="${sourceSettings.mode==='file'?'file':'local'}"]`).checked=true;draftHandle=sourceSettings.fileKind==='native'?null:await handleGet();$('file-name').textContent=draftHandle?.name||'연결한 파일 없음';fileView();fileAccessView();}
-function fileView(){const file=document.querySelector('[name=mode]:checked')?.value==='file';$('file-settings').hidden=!file;$('apply-storage').textContent=storageApplying?'적용 중…':file?'파일 접근 허용 및 저장 위치 적용':'저장 위치 적용';}
+async function syncStorage(){sourceSettings=await settingsGet();document.querySelector(`[name=mode][value="${sourceSettings.mode==='file'?'file':'local'}"]`).checked=true;draftHandle=sourceSettings.fileKind==='native'?null:await handleGet();const entry=await handleEntryGet();$('file-name').textContent=entry.provider==='onedrive'?(entry.cloud.label+' · OneDrive · 읽기 전용'):draftHandle?.name||'연결한 파일 없음';fileView();fileAccessView();}
+function fileView(){const file=document.querySelector('[name=mode]:checked')?.value==='file';$('file-settings').hidden=!file;$('apply-storage').textContent=storageApplying?'적용 중…':file?(accessEntry?.provider==='onedrive'&&!draftHandle?'OneDrive 저장 위치 적용':'파일 접근 허용 및 저장 위치 적용'):'저장 위치 적용';const cloud=accessEntry?.provider==='onedrive'&&!draftHandle;$('file-write-note').textContent=cloud?'OneDrive 연결은 읽기 전용입니다. 원본 편집은 PC에서 진행합니다.':'편집·가져오기·일괄 등록을 연결된 파일에 저장합니다.';$('file-sync-note').textContent=cloud?'로그인 전에 OneDrive 원본을 다시 읽습니다. 연결이 끊기면 로그인을 중지합니다.':'목록을 열거나 로그인을 시작할 때 파일을 다시 읽습니다. 다른 팀원의 변경은 OneDrive 동기화가 완료된 뒤 반영됩니다.';}
 for(const r of document.querySelectorAll('[name=mode]'))r.onchange=fileView;
 $('pick-file').onclick=guard(async()=>{if(typeof window.showOpenFilePicker!=='function'){fileAccessView();throw new Error('아래 안내에 따라 브라우저 파일 접근을 켠 뒤 다시 시작해 주세요.');}const [h]=await teamPicker('open');await validateTeamFile(h);draftHandle=h;$('file-name').textContent=h.name;fileAccessView();settingsMessage('파일을 선택했습니다. 파일 접근 허용 및 저장 위치 적용을 눌러 주세요.');},true);
 $('create-team').onclick=guard(async()=>{if(typeof window.showSaveFilePicker!=='function'){fileAccessView();throw new Error('브라우저 파일 접근을 켠 뒤 다시 시작해 주세요.');}const h=await teamPicker('save');await createTeamFile(h);draftHandle=h;$('file-name').textContent=h.name;fileAccessView();settingsMessage('빈 팀 파일을 만들었습니다. 파일 접근 허용 및 저장 위치 적용을 눌러 주세요.');},true);
@@ -366,7 +367,7 @@ $('storage-form').onsubmit=guard(async e=>{
  storageApplying=true;for(const control of $('storage-form').querySelectorAll('button,input'))control.disabled=true;fileView();
  try{
   if(next.mode==='file'){
-   if(!handle)throw new Error('팀 JSON 파일을 먼저 선택해 주세요.');
+   if(!handle){const entry=await handleEntryGet();if(entry.provider==='onedrive'){next.fileKind='onedrive';await chrome.storage.local.set({settings:next});await load();$('settings-dialog').close();focusAfterSourceChange();return;}throw new Error('팀 JSON 파일을 먼저 선택해 주세요.');}
    if(!await requestFileAccess(handle,'readwrite'))throw new Error('파일 접근을 허용하지 않아 저장 위치를 적용하지 않았습니다.');
    if(!$('settings-dialog').open||draftHandle!==handle)throw new Error('저장 위치를 다시 확인해 주세요.');
    await validateTeamFile(handle);
@@ -398,7 +399,7 @@ function setupMessage(text=''){$('setup-error').textContent=text;}
 function setupView(step){
  $('setup-choose').hidden=step!=='choose';$('setup-file').hidden=step!=='file';$('setup-back').hidden=step!=='file';$('setup-title').textContent=step==='file'?'팀 파일 연결':'시작할 작업 선택';
  const open=typeof window.showOpenFilePicker==='function',save=typeof window.showSaveFilePicker==='function';
- $('setup-open-file').disabled=!open||setupBusy;$('setup-new-file').disabled=!save||setupBusy;$('setup-file-help').hidden=open&&save&&!filePickerBlocked;
+ $('setup-open-file').disabled=!open||setupBusy;$('setup-new-file').disabled=!save||setupBusy;$('setup-file-help').hidden=/Android/i.test(navigator.userAgent)||open&&save&&!filePickerBlocked;
  if(!setupBusy)(step==='choose'?$('setup-local'):save?$('setup-new-file'):open?$('setup-open-file'):$('setup-back')).focus();
 }
 async function closeSetup(){
@@ -461,3 +462,8 @@ $('cli-manage-file').onclick=()=>{$('settings-dialog').close();cli.fileDialog();
 $('accounts-tab').onclick=guard(()=>switchSource('local'));$('team-tab').onclick=guard(()=>switchSource('file'));$('cli-tab').onclick=()=>showWorkspace('cli');$('cli-new-macro').onclick=()=>cli.editMacro();
 document.addEventListener('keydown',e=>{if(e.isComposing||e.repeat||e.ctrlKey||e.metaKey||e.shiftKey||!e.altKey)return;if(e.code==='Digit3'&&$('setup-dialog').open&&!setupBusy&&!$('setup-choose').hidden){e.preventDefault();$('setup-cli').click();return;}if(document.querySelector('dialog[open]'))return;if(e.code==='Digit3'){e.preventDefault();showWorkspace('cli');}else if(workspaceMode==='cli'&&e.code==='KeyC'){e.preventDefault();cli.copy();}else if(workspaceMode==='cli'&&e.code==='KeyN'){e.preventDefault();cli.editCommand();}},true);
 const startup=await chrome.storage.local.get('uiWorkspace');if(startup.uiWorkspace==='cli')await showWorkspace('cli');else{await load({requestOnOpen:true});focusAfterSourceChange();}await syncSetup();
+
+async function teamCloud(){return openOneDrive('team',{connected:async()=>{await chrome.storage.local.set({settings:{mode:'file',fileKind:'onedrive'},onboarding:{complete:true,version:1}});if($('settings-dialog').open)$('settings-dialog').close();if($('setup-dialog').open)$('setup-dialog').close();await load();focusAfterSourceChange();}});}
+for(const [id,parent] of [['team-onedrive','file-settings'],['setup-onedrive','setup-file']]){const button=oneDriveButton('OneDrive에서 연결','team',{connected:async()=>{await chrome.storage.local.set({settings:{mode:'file',fileKind:'onedrive'},onboarding:{complete:true,version:1}});if($('settings-dialog').open)$('settings-dialog').close();if($('setup-dialog').open)$('setup-dialog').close();await load();focusAfterSourceChange();},failed:e=>message(e.message,true)});button.id=id;if(/Android/i.test(navigator.userAgent))button.className='primary';$(parent).prepend(button);}
+
+const cloudLaunch=new URL(location.href).searchParams.get('onedrive');if(['team','cli'].includes(cloudLaunch)){history.replaceState({},'',location.pathname);if(cloudLaunch==='team')await teamCloud();else{await showWorkspace('cli');await openOneDrive('cli',{connected:async()=>{await finishCliOnboarding();cli.scrub();await cli.load({focus:true});}});}}

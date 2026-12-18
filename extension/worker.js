@@ -1,3 +1,4 @@
+import {handleOneDrive,OneDriveError,installOneDriveService} from './lib/onedrive.js';
 import {handleUpdate,installUpdateService} from './lib/update-service.js';
 import {normalizeProfile,patternsFor,CONSOLE_ORIGIN,bindingKey,canLearnIdentity,isAutoIdentityOrigin,isBrokerOrigin,routingKind,isOAuthBridge,BROKER_ORIGIN,canEnterBroker,ENTRY_ORIGIN,ENTRY_PATH,ENTRY_PATTERN,canEnterEntry,sessionRecoveryURL,canReenterTenancy,tenancyLoginURL} from './lib/model.js';
 import {authenticationText,sourceDifference,sourceReadFailure} from './lib/login-integrity.js';
@@ -114,7 +115,7 @@ async function start(m){
   const prior=bindings[bindingKey(profile)];
   if(prior?.origin&&isAutoIdentityOrigin(prior.origin))profile.identityOrigins=[...new Set([...profile.identityOrigins,prior.origin])];
   if(!await chrome.permissions.contains({origins:patternsFor(profile)}))throw new UserError('OCI 로그인 화면 접근을 먼저 허용해 주세요.');
-  const fileHoldTabId=source.target==='file'&&!scope.incognito?await acquireFileHold(scope.windowId):null;
+  const fileHoldTabId=source.target==='file'&&!!source.handle&&!scope.incognito?await acquireFileHold(scope.windowId):null;
   try{
   let tab,activeIdentity=null,documentId=null;
   if(m.mode==='fill'){
@@ -236,7 +237,7 @@ async function handle(m,s){
   }
   return {ok:false};
 }
-chrome.runtime.onMessage.addListener((m,s,reply)=>{if(isUI(s)&&['UPDATE_STATUS','UPDATE_CHECK','UPDATE_DOWNLOAD','UPDATE_OPEN_INFO','UPDATE_AUTO'].includes(m?.type)){handleUpdate(m).then(reply,error=>reply({ok:false,error:error.message||'업데이트를 완료하지 못했습니다.'})).catch(()=>{});return true;}queue(s.tab?.id??'ui',()=>handle(m||{},s)).then(reply,e=>reply({ok:false,error:e instanceof UserError?e.message:'설정 파일과 OCI 접근 권한을 확인해 주세요.'})).catch(()=>{});return true;});
+chrome.runtime.onMessage.addListener((m,s,reply)=>{if(isUI(s)&&['ONEDRIVE_BEGIN','ONEDRIVE_POLL','ONEDRIVE_CONNECT','ONEDRIVE_CANCEL'].includes(m?.type)){ready.then(()=>handleOneDrive(m)).then(reply,e=>reply({ok:false,error:e instanceof OneDriveError?e.message:'OneDrive 연결 설정을 확인해 주세요.',code:e instanceof OneDriveError?e.code:'CLOUD_ERROR'})).catch(()=>{});return true;}if(isUI(s)&&['UPDATE_STATUS','UPDATE_CHECK','UPDATE_DOWNLOAD','UPDATE_OPEN_INFO','UPDATE_AUTO'].includes(m?.type)){handleUpdate(m).then(reply,error=>reply({ok:false,error:error.message||'업데이트를 완료하지 못했습니다.'})).catch(()=>{});return true;}queue(s.tab?.id??'ui',()=>handle(m||{},s)).then(reply,e=>reply({ok:false,error:e instanceof UserError?e.message:'설정 파일과 OCI 접근 권한을 확인해 주세요.'})).catch(()=>{});return true;});
 chrome.webNavigation.onCommitted.addListener(d=>queue(d.tabId,()=>committed(d)).catch(()=>{}));
 chrome.webNavigation.onDOMContentLoaded.addListener(d=>{if(d.frameId===0)queue(d.tabId,()=>inject(d.tabId,d.url,d.documentId)).catch(()=>{});});
 // Oracle's regional app can render the chooser with history.replaceState,
@@ -254,4 +255,5 @@ if(chrome.idle?.onStateChanged){try{chrome.idle.setDetectionInterval(300);chrome
 
 if(chrome.windows?.onRemoved)chrome.windows.onRemoved.addListener(()=>ready.then(async()=>{const windows=await chrome.windows.getAll();if(!windows.some(w=>w.type==='normal'))await lockVaults();}).catch(()=>{}));
 
+installOneDriveService();
 installUpdateService();

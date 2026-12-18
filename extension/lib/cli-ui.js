@@ -1,3 +1,4 @@
+import {openOneDrive,oneDriveButton} from './onedrive-ui.js';
 import {readList,writeConfig,provisionSource,unlockSource,encryptedExport,changeVaultPassword,validateTeamFile,createTeamFile} from './sources.js';
 import {handleEntryGet,handleSet} from './db.js';
 import {requestFileAccess} from './file-access.js';
@@ -35,7 +36,7 @@ export class CliWorkspace{
  search(query){this.query=query;const matches=this.items().filter(i=>!query||i.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()));if(!matches.some(i=>i.id===this.selectedId)){this.selectedId=matches[0]?.id;this.inputs={};}this.render();}
  renderList(){const items=this.items().filter(i=>!this.query||i.name.toLocaleLowerCase().includes(this.query.toLocaleLowerCase()));if(!items.some(i=>i.id===this.selectedId))this.selectedId=items[0]?.id;renderFolderList(this.get('list'),items,this.source?.folders||[],this.query,this.expanded,this.selectedId,id=>{if(this.selectedId!==id)this.inputs={};this.selectedId=id;this.render();this.focusInput();},id=>{if(!this.query){if(this.expanded.has(id))this.expanded.delete(id);else this.expanded.add(id);}this.renderList();});}
  render(){
-  this.get('list').replaceChildren();this.get('folders').disabled=!this.source;this.get('filename').textContent=this.source?.label||this.accessEntry?.handle?.name||'';
+  this.get('list').replaceChildren();this.get('folders').disabled=!this.source;this.get('filename').textContent=this.source?.label||this.accessEntry?.handle?.name||this.accessEntry?.cloud?.label||'';
   // A repeated locked/empty/permission result is the same form, not a new screen.
   // Keep passwords only in that DOM node until a real source/lock transition.
   if(!this.source){const e=this.error,id=JSON.stringify([this.accessEntry?.key,e?.code,e?.revision,e?.connection,e?.message]);if(this.gateIdentity===id&&this.get('content').childElementCount)return;this.gateIdentity=id;this.get('content').replaceChildren();this.renderGate();return;}
@@ -68,8 +69,8 @@ export class CliWorkspace{
   }finally{this.busy=false;button.disabled=false;}
  }
  async copy(){
-  const form=this.host.querySelector('#cli-run-form');if(!form||this.copying)return;if(!form.reportValidity())return;this.captureInputs();const values={...this.inputs},base=this.source,item=this.selected(),generation=this.generation;this.copying=true;
-  try{const fresh=await readList('cli');if(generation!==this.generation||!this.active)return;if(fresh.connection!==base.connection||fresh.revision!==base.revision||fresh.sessionEpoch!==base.sessionEpoch){await this.load();throw new Error('CLI 파일이 변경되었습니다. 최신 명령과 입력값을 확인하고 다시 복사하세요.');}const script=generateBash(fresh.config,item,values);await withVaultAccess(fresh.vaultId,fresh.sessionEpoch,()=>navigator.clipboard.writeText(script));if(generation===this.generation){this.host.querySelector('#cli-copy-status').textContent='';this.notify('Linux Bash 스크립트를 복사했습니다');}}
+  const form=this.host.querySelector('#cli-run-form');if(!form||this.copying)return;if(!form.reportValidity())return;this.captureInputs();const values={...this.inputs},base=this.source,item=this.selected(),generation=this.generation;this.copying=true;const permission=base.transport==='onedrive'?chrome.permissions.request({permissions:['clipboardWrite']}):Promise.resolve(true);
+  try{if(!await permission)throw new Error('클립보드 쓰기를 허용하거나 스크립트 보기에서 직접 복사해 주세요.');const fresh=await readList('cli');if(generation!==this.generation||!this.active)return;if(fresh.connection!==base.connection||fresh.revision!==base.revision||fresh.sessionEpoch!==base.sessionEpoch){await this.load();throw new Error('CLI 파일이 변경되었습니다. 최신 명령과 입력값을 확인하고 다시 복사하세요.');}const script=generateBash(fresh.config,item,values);await withVaultAccess(fresh.vaultId,fresh.sessionEpoch,()=>navigator.clipboard.writeText(script));if(generation===this.generation){this.host.querySelector('#cli-copy-status').textContent='';this.notify('Linux Bash 스크립트를 복사했습니다');}}
   catch(e){const status=this.host.querySelector('#cli-copy-status');if(status)status.textContent=e.message;else this.notify(e.message,true);}finally{this.copying=false;}
  }
  renderGate(){
@@ -81,7 +82,7 @@ export class CliWorkspace{
   }
   const gate=el('div','cli-file-gate');gate.append(el('h2','','CLI 파일'),el('p','muted','명령·매크로를 공유할 파일을 선택하세요. 계정 금고와 별도로 관리합니다.'));const actions=el('div','button-row');actions.append(button('기존 파일 선택',()=>this.safe(()=>this.pick('open'))),button('새 파일 만들기',()=>this.safe(()=>this.pick('save')),'primary'));gate.append(actions);
   if(e.code==='TEAM_PERMISSION'){const open=button('파일 접근 허용',()=>this.safe(()=>this.allowAccess(open)),'primary');open.dataset.cli='allow-access';open.append(el('kbd','','Enter'));gate.append(open);}
-  if(e.code!=='TEAM_NOT_CONNECTED')gate.append(el('p','error-text',e.code==='TEAM_PERMISSION'?'CLI 파일 접근을 허용해 주세요.':e.message));if(!window.showOpenFilePicker)gate.append(el('p','error-text','이 브라우저의 File System Access API를 켠 뒤 다시 여세요. Brave는 brave://flags/#file-system-access-api에서 설정합니다.'));content.append(gate);
+  const cloud=oneDriveButton('OneDrive에서 연결','cli',{connected:async()=>{this.scrub();await this.load({focus:true});},failed:e=>this.notify(e.message,true)});if(/Android/i.test(navigator.userAgent)&&!window.showOpenFilePicker){actions.hidden=true;cloud.className='primary';}gate.append(cloud);if(e.code!=='TEAM_NOT_CONNECTED')gate.append(el('p','error-text',e.code==='TEAM_PERMISSION'?'CLI 파일 접근을 허용해 주세요.':e.message));if(!window.showOpenFilePicker&&!/Android/i.test(navigator.userAgent))gate.append(el('p','error-text','이 브라우저의 File System Access API를 켠 뒤 다시 여세요. Brave는 brave://flags/#file-system-access-api에서 설정합니다.'));content.append(gate);
  }
  async pick(kind){
   if(this.busy)return;const generation=++this.generation;this.busy=true;
@@ -92,9 +93,9 @@ export class CliWorkspace{
   if(generation!==this.generation||!this.active)return;await handleSet(handle,'cli');if(generation!==this.generation||!this.active)return;this.scrub();await this.load({focus:true});
   }finally{this.busy=false;}
  }
- async editable(){const base=this.source;if(base&&!base.writable&&!await requestFileAccess(base.handle,'readwrite'))throw new Error('CLI 파일 쓰기를 허용해 주세요.');const fresh=await readList('cli');if(base&&fresh.connection!==base.connection)throw new Error('CLI 파일 연결이 변경되었습니다. 현재 파일을 확인하세요.');return fresh;}
+ async editable(){const base=this.source;if(base?.transport==='onedrive')throw new Error('OneDrive 연결은 읽기 전용입니다. PC에서 CLI 원본을 수정해 주세요.');if(base&&!base.writable&&!await requestFileAccess(base.handle,'readwrite'))throw new Error('CLI 파일 쓰기를 허용해 주세요.');const fresh=await readList('cli');if(base&&fresh.connection!==base.connection)throw new Error('CLI 파일 연결이 변경되었습니다. 현재 파일을 확인하세요.');return fresh;}
  fileDialog(){
-  const d=dialogForm('CLI 파일');d.form.querySelector('footer .primary').hidden=true;d.body.append(el('p','muted',this.source?.label||'연결된 파일 없음'));const actions=el('div','button-row');actions.append(button('기존 파일 선택',()=>this.safe(async()=>{d.close();await this.pick('open');})),button('새 파일 만들기',()=>this.safe(async()=>{d.close();await this.pick('save');})));d.body.append(actions);
+  const d=dialogForm('CLI 파일');d.form.querySelector('footer .primary').hidden=true;d.body.append(el('p','muted',this.source?.label||'연결된 파일 없음'));const actions=el('div','button-row');actions.append(button('기존 파일 선택',()=>this.safe(async()=>{d.close();await this.pick('open');})),button('새 파일 만들기',()=>this.safe(async()=>{d.close();await this.pick('save');})));actions.append(oneDriveButton('OneDrive에서 연결','cli',{connected:async()=>{d.close();this.scrub();await this.load({focus:true});},failed:e=>this.notify(e.message,true)}));d.body.append(actions);
   if(this.source){d.body.append(button('암호화 파일 내보내기',()=>this.safe(async()=>{const text=await encryptedExport('cli'),url=URL.createObjectURL(new Blob([text],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='oci-cli-library.vault.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);d.close();})));d.body.append(el('hr'),el('h3','','금고 암호 변경'));
    for(const [label,name] of [['현재 금고 암호','current'],['새 금고 암호','next'],['새 금고 암호 확인','confirm']]){const f=field(label,name);f.lastChild.type='password';f.lastChild.maxLength=512;d.body.append(f);}d.body.append(button('암호 변경 후 잠그기',()=>this.safe(async()=>{if(d.form.elements.next.value!==d.form.elements.confirm.value)throw new Error('새 금고 암호 확인이 일치하지 않습니다.');await this.editable();await changeVaultPassword('cli',d.form.elements.current.value,d.form.elements.next.value);d.close();this.scrub();await this.load();})));
   }d.dialog.showModal();

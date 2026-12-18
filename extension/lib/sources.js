@@ -1,3 +1,4 @@
+import {readOneDrive} from './onedrive.js';
 import {DEFAULT_SETTINGS,normalizeConfig} from './model.js';
 import {normalizeCatalog,defaultCatalog} from './cli-model.js';
 import {normalizeVaultPayload} from './vault-payload.js';
@@ -36,7 +37,7 @@ async function descriptor(target,settings){
  }
  if(!['file','cli'].includes(target))throw new Error('저장 방식을 다시 선택해 주세요.');
  const s=target==='file'?(settings||await settingsGet()):null;if(target==='file'&&s.fileKind==='native')throw new Error('팀 파일을 다시 선택해 주세요. 전체 경로 연결은 파일 선택으로 통합되었습니다.');
- const entry=await handleEntryGet(target==='cli'?'cli':'team'),handle=entry.handle;if(!handle)throw new TeamFileError('TEAM_NOT_CONNECTED','팀 금고 파일을 선택해 주세요.');
+ const entry=await handleEntryGet(target==='cli'?'cli':'team');if(entry.provider==='onedrive'){const cloud=await readOneDrive(target==='cli'?'cli':'team');return {target,...cloud,revision:await textDigest(cloud.text)};}const handle=entry.handle;if(!handle)throw new TeamFileError('TEAM_NOT_CONNECTED','팀 금고 파일을 선택해 주세요.');
  if(await handle.queryPermission({mode:'read'})!=='granted')throw permissionError(handle);
  const data=await fileData(handle),parsed=inspectVaultText(data.text);if(target==='cli'&&parsed.kind==='empty')parsed.config=defaultCatalog();if(parsed.kind==='legacy')assertKind(target,parsed.config);
  if(parsed.kind!=='encrypted'&&(await chrome.storage.local.get('encryptedTeamBindings')).encryptedTeamBindings?.[connection(target==='cli'?'cli:'+entry.key:entry.key)])throw new VaultError('VAULT_DOWNGRADE','암호화된 팀 금고가 평문이나 빈 파일로 바뀌었습니다. 파일 변경 내역을 확인해 주세요.');
@@ -97,7 +98,7 @@ async function commitEnvelope(base,envelope,key){
 }
 export async function writeList(base,profiles){return writeConfig(base,{schemaVersion:2,folders:base.folders||[],profiles});}
 export async function writeConfig(base,raw){
- const config=normalizeVaultPayload(raw);assertKind(base.target,config);
+ if(base.transport==='onedrive')throw new Error('OneDrive 연결은 읽기 전용입니다. PC에서 원본 파일을 수정해 주세요.');const config=normalizeVaultPayload(raw);assertKind(base.target,config);
  return navigator.locks.request('oci-companion-list-write',async()=>{
   const fresh=await descriptor(base.target);sameRevision(base,fresh);if(fresh.kind!=='encrypted')throw gate(fresh);
   const session=await vaultSession(fresh.envelope.id);if(!session||session.epoch!==base.sessionEpoch)throw gate(fresh);
@@ -115,11 +116,11 @@ export async function provisionSource(target,password,expected,isCurrent=()=>tru
 export async function unlockSource(target,password,expected,isCurrent=()=>true){
  const token=await lockEpoch(),base=await descriptor(target);if(expected)sameRevision(expected,base);if(base.kind!=='encrypted')throw gate(base);
  const key=await unlockVault(base.envelope,password);assertKind(target,await decryptVault(base.envelope,key));current(isCurrent);
- await navigator.locks.request('oci-companion-list-write',()=>withLockEpoch(token,async()=>{current(isCurrent);sameRevision(base,await descriptor(target));if(target==='local')await cleanupLegacy(base.envelope,key);else await pinTeam(base);}));
+ if(base.transport==='onedrive'){const fresh=await descriptor(target);await navigator.locks.request('oci-companion-list-write',()=>withLockEpoch(token,async()=>{current(isCurrent);sameRevision(base,fresh);await pinTeam(base);}));}else await navigator.locks.request('oci-companion-list-write',()=>withLockEpoch(token,async()=>{current(isCurrent);sameRevision(base,await descriptor(target));if(target==='local')await cleanupLegacy(base.envelope,key);else await pinTeam(base);}));
  current(isCurrent);await installVaultSession(base.envelope.id,key,token);return readList(target);
 }
 export async function changeVaultPassword(target,currentPassword,newPassword){
- const base=await readList(target),key=await unlockVault(base.envelope,currentPassword);
+ const base=await readList(target);if(base.transport==='onedrive')throw new Error('OneDrive 금고 암호는 PC에서 변경해 주세요.');const key=await unlockVault(base.envelope,currentPassword);
  const session=await vaultSession(base.vaultId);if(!session||session.key!==key||session.epoch!==base.sessionEpoch)throw gate(base);
  // A fresh data key and ID prevent someone with an old password/file from
  // using its old data key to decrypt future writes after a password change.
